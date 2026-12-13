@@ -1,0 +1,17 @@
+# Local project records and secrets
+.peach-miniapp/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+project.private.config.json
+
+# Editor and runtime output
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]
+*.log

@@ -1,0 +1,10 @@
+{
+  "currency": "CNY",
+  "budget_year1": "1000.00",
+  "budget_year2": null,
+  "items": [
+    {"name": "示例服务器（虚构测算，不是实际报价）", "required": true, "year1": ["100.00", "150.00"], "year2": ["150.00", "300.00"], "evidence": "ESTIMATE"},
+    {"name": "示例待确认域名", "required": true, "year1": null, "year2": null, "evidence": "UNKNOWN"},
+    {"name": "可选额外存储", "required": false, "year1": null, "year2": null, "evidence": "UNKNOWN"}
+  ]
+}

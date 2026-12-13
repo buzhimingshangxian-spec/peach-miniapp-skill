@@ -1,0 +1,39 @@
+# Peach MiniApp Delivery
+
+[中文](README.md) · [Installation](docs/INSTALL.md) · [Examples](docs/EXAMPLES.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+
+**v0.1.0-alpha.2 · Public alpha** for developers using AI coding tools to build WeChat Mini Programs for mainland China. The skill instructions are primarily in Chinese.
+
+Start with a business idea or ask Codex to continue a specific change in an existing project. The skill keeps confirmed requirements, proposals and test evidence separate so the next session can pick up the work.
+
+| Task | What to ask for |
+| --- | --- |
+| Plan a first version | Map roles to features, outline pages and propose a frontend, backend and database. Resolve one key decision at a time. |
+| Prepare a filing or budget | Draft a description from confirmed facts. With web access, compare suitable providers on first-year and renewal costs, eligibility, filing conditions and maintenance. |
+| Continue an existing project | Read project notes, relevant code and pending changes. Make the authorized edit and report the diff and checks. |
+| Prepare delivery | Test, deploy and collect evidence where the tools and permissions allow. Continue independent work if an external dependency is unavailable. |
+
+## Try it in a test project
+
+1. Copy the entire [peach-miniapp-delivery/](peach-miniapp-delivery/) folder from the extracted repository into the target project's `.agents/skills/` directory. Keep all subdirectories.
+2. Open Codex at the project root. Verify the entry point is `.agents/skills/peach-miniapp-delivery/SKILL.md`. Specify that path if another skill has the same name.
+3. Start with a read-only task and check the reported version and scope.
+
+> $peach-miniapp-delivery Read the project-level SKILL.md and report its version. Plan a booking Mini Program for an art studio. Students choose a class and time. Teachers manage bookings. Give me a plan only and leave files unchanged.
+
+For an existing project, try a small edit.
+
+> $peach-miniapp-delivery Read the project notes and home page code. Change only the label “View orders” to “My bookings”. Preserve styling and click behavior. Report the files changed, the diff and the checks you ran.
+
+See [setup and troubleshooting](docs/INSTALL.md) for the directory layout and optional offline budget calculator. [More examples](docs/EXAMPLES.md) cover filing drafts and blocked work.
+
+## Evidence and known limitations
+
+- Earlier local Alpha trials covered a project plan, two button labels in a sample and read-only continuation in a real project. The filing draft passed checks for the business description, scope, role attribution and draft wording. Checking the official form fields and submitting the filing were outside that test and were not performed.
+- Two isolated tests explicitly loaded this version. They covered continuing independent work and preparing the local part of a blocked task. Implicit activation, unrelated prompts, other agents and a full development-to-production run remain unverified. Cross-agent support is a goal.
+- File access, web access, terminal commands and account permissions depend on the host. Missing prices and official requirements stay unverified. When commands cannot run, ask for a checklist and the remaining commands.
+- The user completes and submits official filings. Purchases, billable calls, production changes, review submissions and releases require specific authorization. Keep credentials, identity documents, private records, customer data and raw logs out of public repositories.
+
+When reporting an issue, include the version, host, minimal redacted steps, expected result and actual result. Remove account details and identifiers from screenshots.
+
+[MIT License](LICENSE) · Copyright (c) 2026 Peach Software Studio
