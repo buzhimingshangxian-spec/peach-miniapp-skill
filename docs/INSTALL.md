@@ -4,18 +4,18 @@
 
 ## 在 Codex 项目中安装
 
-1. 解压 `v0.1.0-alpha.2` 源码包，找到与 README 同级的 [peach-miniapp-delivery/](../peach-miniapp-delivery/) 文件夹。
+1. 解压 `0.1.0-alpha.3` 本地候选包，找到与 README 同级的 [peach-miniapp-delivery/](../peach-miniapp-delivery/) 文件夹。
 2. 在目标项目根目录创建 `.agents/skills/`。若已有同名目录，先核对本地修改并把旧版备份到技能搜索目录之外。复制完整文件夹，避免重复嵌套。
-3. 对照下面的目录结构，检查 [SKILL.md](../peach-miniapp-delivery/SKILL.md) 中的 `metadata.version` 是否为 `0.1.0-alpha.2`。从目标项目根目录打开 Codex。
+3. 对照下面的目录结构，检查 [SKILL.md](../peach-miniapp-delivery/SKILL.md) 中的 `metadata.version` 是否为 `0.1.0-alpha.3`。从目标项目根目录打开 Codex。
 4. 用下面的只读提示核对实际加载的文件。如果技能列表没有刷新，重启 Codex 或直接指定项目级入口。手动读取成功只验证文件可用性，自动触发需要另测。
 
 > $peach-miniapp-delivery 请只读取 .agents/skills/peach-miniapp-delivery/SKILL.md，报告技能名、版本和读取路径，不修改文件。
 
 ## Install in a Codex project
 
-1. Extract the `v0.1.0-alpha.2` source archive. Find the [peach-miniapp-delivery/](../peach-miniapp-delivery/) folder next to the README.
+1. Extract the `0.1.0-alpha.3` local candidate archive. Find the [peach-miniapp-delivery/](../peach-miniapp-delivery/) folder next to the README.
 2. Create `.agents/skills/` at the target project root. Review local changes and back up any previous copy outside discovery paths. Copy the entire folder once.
-3. Check the layout below. Confirm that `metadata.version` in [SKILL.md](../peach-miniapp-delivery/SKILL.md) is `0.1.0-alpha.2`. Open Codex at the project root.
+3. Check the layout below. Confirm that `metadata.version` in [SKILL.md](../peach-miniapp-delivery/SKILL.md) is `0.1.0-alpha.3`. Open Codex at the project root.
 4. Try the read-only prompt below. If the skill list is stale, restart Codex or specify the entry point directly. Manual loading and implicit activation are separate tests.
 
 > $peach-miniapp-delivery Read only .agents/skills/peach-miniapp-delivery/SKILL.md. Report the skill name, version and path. Do not edit files.
@@ -28,9 +28,33 @@
 │   ├── budget-example.json
 │   ├── project-notes.md
 │   └── project-state.json
+├── workbench/            (server.mjs, store.mjs, schema.mjs, index.html, style.css, app.mjs)
 └── scripts/
     └── budget.py
 ```
+
+## 本地初始化工作台 · Optional local intake
+
+在空白目标项目中安装技能后，告诉助手你的想法，例如「我想做一家美甲店的预约小程序，请用本地工作台帮我初始化」。宿主有终端、文件读写、Node.js 和本地浏览器能力时可以启动。也可在目标项目根目录手动运行。使用 Node.js 标准库，本机验证版本为 24.21.0，无需安装依赖或配置云账号。
+
+After installation, describe your idea and ask your agent to open the workbench, or run the command below from the new project root. It uses Node.js built-ins (tested on 24.21.0), local file access and a browser. No cloud account is required.
+
+```sh
+node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
+```
+
+1. 浏览器未自动打开时，复制终端的完整 `http://127.0.0.1:端口/#会话值`。端口由系统分配，地址不要转发。按 Ctrl+C 停止。可加 `--once` 在成功保存后退出。宿主可加 `--idea-stdin` 从标准输入提供不超过 500 字的脱敏建议，输入结束后关闭标准输入。
+2. 选择类型、填写名称。其余项可跳过。浏览器刷新会放弃未保存的改动。核对预览，点击「确认并生成项目档案」。仅在此时写入 `.peach-miniapp/state.json` 和同目录的忽略规则。不要输入证件、密钥和客户信息。
+3. 回到原对话，请助手读取已确认资料，单列建议和未知项，继续规划。也可在相同目录运行下方命令核对摘要。档案内容属于私有资料，请勿提交到 Git。保存本身不会开始规划、部署或购买。
+4. 初始化期间重新运行启动命令可继续编辑。工作台绑定启动目录，检测到已有代码、其他档案、阶段推进或目录迁移会拒绝初始化。请按已有项目流程续作。缺少本地能力、只要方案或用户不想填表时直接用聊天。
+
+```sh
+node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --read
+```
+
+If necessary, open the full loopback URL printed in the terminal. Keep it private. Press Ctrl+C to stop, or add `--once` to stop after saving. Only the type and name are required. After confirmation, ask the host to read the private state and continue planning. Use `--read` to inspect the summary. Before development, you can reopen the saved form from the same directory. For existing projects or hosts without local tools, continue in chat.
+
+开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/workbench.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
 
 ## 可选的离线检查 · Optional offline check
 

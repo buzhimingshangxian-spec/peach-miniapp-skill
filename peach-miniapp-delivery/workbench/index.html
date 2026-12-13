@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>项目初始化 · Peach MiniApp Delivery</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
+        <path fill="#358366" d="M20 12C20 3 28 1 36 3Q30 13 20 12Z"/>
+        <path fill="#ff9678" d="M22 14C6 5-5 28 20 41C48 34 44 4 22 14Z"/>
+        <path fill="#ee634a" d="M22 14C36 9 35 34 20 41C45 37 48 5 22 14Z"/>
+        <path d="M10 23Q10 18 15 18" stroke="#fff5da" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </svg>
+      Peach MiniApp Delivery
+    </div>
+    <div class="tools"><span class="local"><i></i>仅本机可用</span><button type="button" id="help"><span data-icon="help"></span>使用说明</button></div>
+  </div></header>
+  <main>
+    <aside>
+      <h1>项目初始化</h1>
+      <p class="muted">从一个想法，到清晰的项目档案。</p>
+      <nav id="steps" aria-label="填写进度"></nav>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="0 0 260 149" width="246" fill="none">
+          <defs>
+            <linearGradient id="fruit" x1=".14" y1=".04" x2=".86" y2=".94"><stop stop-color="#ffd3a4"/><stop offset=".58" stop-color="#ff9975"/><stop offset="1" stop-color="#ef6954"/></linearGradient>
+            <linearGradient id="paper" x1=".4" y1="0" x2=".65" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#fff1dc"/></linearGradient>
+          </defs>
+          <ellipse cx="121" cy="132" rx="99" ry="8" fill="#f3e8de"/>
+          <g transform="rotate(-10 132 77)">
+            <rect x="90" y="28" width="110" height="98" rx="13" fill="#f8ccb5"/>
+            <rect x="83" y="22" width="111" height="98" rx="13" fill="url(#paper)" stroke="#dfbba6" stroke-width="1.6"/>
+            <path d="M107 47h58M107 61h46M107 75h58M107 89h28" stroke="#edceb8" stroke-width="5" stroke-linecap="round"/>
+          </g>
+          <path d="M61 72C26 65 18 113 67 132C118 135 131 78 96 67C89 65 78 66 71 71Z" fill="url(#fruit)"/>
+          <path d="M71 71Q102 79 88 116" stroke="#e87451" stroke-width="2" stroke-linecap="round"/>
+          <path d="M71 71Q73 43 35 45Q42 71 71 71" fill="#7ba88c"/><path d="M71 71Q76 46 101 50Q94 67 71 71" fill="#366d59"/>
+          <path d="M50 86q3-6 9-6" stroke="#fff0d5" stroke-width="5" stroke-linecap="round"/>
+          <g transform="rotate(35 190 82)">
+            <rect x="181" y="30" width="19" height="88" rx="5" fill="#ffad69"/>
+            <path d="M181 44h19" stroke="#f17953" stroke-width="5"/><path d="M194 48v68h6V48" fill="#e98758"/>
+            <path d="M181 116l9 22 10-22" fill="#e9c59f"/><path d="M187 130l3 8 4-8" fill="#4f5744"/>
+          </g>
+          <path d="M219 27q-11-2-12-13-2 11-12 13 10 2 12 13 1-11 12-13M58 25q-8-1-9-9-1 8-9 9 8 1 9 9 1-8 9-9" fill="#f6ab5a"/>
+          <circle cx="224" cy="86" r="4" fill="#99bea4"/><circle cx="23" cy="94" r="3" fill="#f8b68c"/>
+        </svg>
+      </div>
+      <div class="privacy"><span data-icon="lock"></span>项目资料只保存在当前项目目录</div>
+    </aside>
+    <section class="sheet" aria-labelledby="heading">
+      <div class="titlebar"><span id="counter"></span><div id="meter" aria-hidden="true"></div></div>
+      <h2 id="heading" tabindex="-1">正在读取项目资料</h2>
+      <p class="muted" id="intro"></p>
+      <form id="form" novalidate>
+        <div id="panel"></div>
+        <p role="alert" id="error" hidden></p>
+        <footer id="actions" hidden>
+          <button type="button" id="previous"><span data-icon="left"></span>上一步</button>
+          <small id="hint">带 <b>*</b> 的项目为必填项</small>
+          <button id="next" class="primary" type="submit">下一步</button>
+        </footer>
+      </form>
+    </section>
+  </main>
+  <dialog id="guide">
+    <h2>如何使用工作台</h2>
+    <p>填写你已确定的内容。建议可以跳过，空白项会保留为待确认。请勿填写证件号、密码或密钥。</p>
+    <p>到最后一步核对后才会保存。离开或刷新页面会放弃尚未保存的修改。</p>
+    <p>生成档案后，回到发起会话的编程助手，告知它读取项目档案并继续。按 Ctrl+C 可在启动终端停止服务。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>
