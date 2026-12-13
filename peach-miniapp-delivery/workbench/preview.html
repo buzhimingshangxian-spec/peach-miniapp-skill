@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>预览与反馈 · Peach MiniApp Delivery</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/preview-ui.mjs"></script>
+  <link rel="stylesheet" href="/preview.css">
+</head>
+<body>
+  <header><div class="bar">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
+        <path fill="#358366" d="M20 12C20 3 28 1 36 3Q30 13 20 12Z"/>
+        <path fill="#ff9678" d="M22 14C6 5-5 28 20 41C48 34 44 4 22 14Z"/>
+        <path fill="#ee634a" d="M22 14C36 9 35 34 20 41C45 37 48 5 22 14Z"/>
+        <path d="M10 23Q10 18 15 18" stroke="#fff5da" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </svg>
+      Peach MiniApp Delivery
+    </div>
+    <div class="tools"><span class="local"><i></i>仅本机可用</span><button id="help">使用说明</button></div>
+  </div></header>
+  <main>
+    <section class="pagehead">
+      <div><h1>预览与反馈</h1><p class="muted" id="project">正在核对工程…</p></div>
+      <button id="switch" class="outline" hidden>工程与页面</button>
+    </section>
+    <div id="notice" role="status" hidden></div>
+    <div id="failure" role="alert" hidden></div>
+    <section id="setup" class="card" hidden>
+      <div class="symbol"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 18h4M9 7l-2 3 2 3m6-6 2 3-2 3"/></svg></div>
+      <h2>核对小程序工程</h2>
+      <p class="muted">请确认这是可在本机运行的测试工程。获取截图会打开微信开发者工具，并重新编译所选页面。</p>
+      <label for="target">当前工程</label><div class="note" id="target"></div>
+      <label for="page">预览页面</label><select id="page"></select>
+      <div class="checks"><input type="checkbox" id="consent"><label for="consent">我已核对工程和页面，确认可安全运行，无生产或计费操作。</label></div>
+      <button class="primary" id="capture" disabled>确认工程并获取截图</button>
+      <p class="tip">如需更换工程，请在另一个测试工程根目录重新启动预览。</p>
+    </section>
+    <section id="workspace" hidden>
+      <article class="canvas card">
+        <div class="spread"><h2 id="title">模拟器截图</h2><span class="origin">微信开发者工具</span></div>
+        <div id="route"></div>
+        <div id="pictures"></div>
+        <p class="tip">点击图片查看原图</p>
+      </article>
+      <div class="side">
+        <section class="card" id="feedback">
+          <div class="spread"><h2>修改意见</h2><span id="badge"></span></div>
+          <p id="hintText" class="muted"></p>
+          <div id="active" class="note" hidden></div>
+          <button id="accept" class="primary" hidden>确认效果</button>
+          <form id="commentForm">
+            <label for="comment" id="label">具体想调整哪里？</label>
+            <textarea rows="4" id="comment" placeholder="例如，希望把按钮文字改为「选择到店时间」" maxlength="1600" required></textarea>
+            <div class="spread"><small>请勿填写凭据和客户信息</small><small id="length">0 / 1600</small></div>
+            <button class="primary" id="submit" type="submit">提交修改意见</button>
+          </form>
+          <button id="withdraw" hidden>撤回本轮反馈</button>
+          <details id="handoff" hidden><summary>如何让助手继续？</summary><p class="muted" id="instructions"></p><button id="copy" class="light">复制接续提示</button></details>
+        </section>
+        <section class="card" id="history"><h3>反馈记录</h3><div id="entries"></div></section>
+      </div>
+    </section>
+  </main>
+  <dialog id="guide"><h2>使用说明</h2>
+    <p>本页只展示选定工程的微信开发者工具模拟器截图。点击「工程与页面」可以核对路径或选择其他已注册页面。</p>
+    <p>提交后请回到原对话，请助手领取并处理反馈。复测成功后本页会更新，你可以核对前后变化，确认效果或继续反馈。</p>
+    <p>如果无法预览，仍可在新项目空目录中不带预览参数启动四步初始化。按 Ctrl+C 停止服务。</p>
+    <button class="primary" id="ok">知道了</button>
+  </dialog>
+  <dialog id="large"><button id="close">关闭原图 ×</button><img id="full" alt="模拟器截图原图"></dialog>
+</body></html>

@@ -28,7 +28,7 @@
 │   ├── budget-example.json
 │   ├── project-notes.md
 │   └── project-state.json
-├── workbench/            (server.mjs, store.mjs, schema.mjs, index.html, style.css, app.mjs)
+├── workbench/            (copy all files, including the preview modules)
 └── scripts/
     └── budget.py
 ```
@@ -54,7 +54,22 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --read
 
 If necessary, open the full loopback URL printed in the terminal. Keep it private. Press Ctrl+C to stop, or add `--once` to stop after saving. Only the type and name are required. After confirmation, ask the host to read the private state and continue planning. Use `--read` to inspect the summary. Before development, you can reopen the saved form from the same directory. For existing projects or hosts without local tools, continue in chat.
 
-开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/workbench.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
+开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/workbench.test.mjs workbench/preview.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
+
+## 真实预览与反馈 · Simulator review
+
+从**已明确选定的本地测试工程**根目录启动，目录中需有 project.config.json 和原生小程序源码。用测试号，确认不会访问正式资源或计费。当前候选版只验证了 Mac 默认安装的微信开发者工具 2.02.2609240 和其自带的 wechatide（Codex 客户端）。需要登录和相应的本机客户端授权，未要求额外安装 npm 自动化库。无工具时仍可在空白工程使用原初始化模式。
+
+```sh
+node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open
+```
+
+1. 核对显示的工程绝对路径并选择已注册页面。需要切换工程时停止服务，在另一目录启动。浏览器不能输入任意工程路径。工具会打开工程并重编译指定页面。该模式适用于无需参数、无真实交易的本地前端页面。
+2. 对照真图、标题、时间与版本填写意见，提交后在对话中请助手领取。工作台会定期读取本地状态，不会自动启动助手。宿主按[领取与复测说明](../peach-miniapp-delivery/references/testing.md)操作。复测后可点图放大，确认或继续反馈。每个工程同一时间处理一条任务。
+3. 小程序源码在子目录时，私有文件默认位于工程的 `.peach-miniapp/preview/`。当源码根与工程根相同时，为避免数据被打包，使用与工程同级的 `.<工程名>.peach-preview/`。目录包含 Git 忽略规则、review.json 和原图。移动工程、切换测试号或改动已记录的源码会触发保护。请勿提交或转发私有内容。
+4. 不支持的环境请使用原有聊天与初始化流程。不会用网页示意图代替真实模拟器。代码基线不含 Git 元数据、宿主配置、node_modules、私有项目记录和开发者工具的个人配置。遇到软链接、单文件超过 32 MB、总量超过 128 MB 或超过一万个文件的工程会停止扫描。
+
+Use a trusted test project with a test account and no production side effects. Start in its root and verify the page. The browser saves feedback locally. Ask the host explicitly to claim it and retest. Review both simulator captures before approving. This mode uses the standard Mac installation and the bundled Codex client interface. Other environments can use the original chat and intake flow.
 
 ## 可选的离线检查 · Optional offline check
 

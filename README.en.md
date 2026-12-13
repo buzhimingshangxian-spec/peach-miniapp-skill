@@ -29,6 +29,8 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
 
 If the browser does not open, copy the full local URL from the terminal. Review and save the form, then ask your agent to read `.peach-miniapp/state.json` and continue planning. Stop with Ctrl+C. Restart in the same directory to edit the saved intake.
 
+For a trusted local test Mini Program, run `node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open` from the target root. Check the path and page, capture the simulator, submit feedback, then ask the host to claim the task. Compare the two captures before accepting. The [preview workflow](docs/INSTALL.md) has been exercised with Codex and WeChat DevTools on macOS only.
+
 For an existing project, try a small edit.
 
 > $peach-miniapp-delivery Read the project notes and home page code. Change only the label “View orders” to “My bookings”. Preserve styling and click behavior. Report the files changed, the diff and the checks you ran.

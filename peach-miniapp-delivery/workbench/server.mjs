@@ -4,8 +4,15 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { projectStore } from './store.mjs'
+import { review, agentAction } from './preview.mjs'
 
 const local = '127.0.0.1'
+const previewFiles = new Map([
+  ['/', ['preview.html', 'text/html']],
+  ['/style.css', ['style.css', 'text/css']],
+  ['/preview.css', ['preview.css', 'text/css']],
+  ['/preview-ui.mjs', ['preview-ui.mjs', 'text/javascript']]
+])
 const files = new Map([
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
@@ -30,8 +37,10 @@ async function body(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export async function start({ cwd = process.cwd(), idea = '', once = false, saved = () => {} } = {}) {
-  const store = projectStore(cwd, idea)
+export async function start({ cwd = process.cwd(), idea = '', once = false, saved = () => {},
+    preview = false, adapter } = {}) {
+  const store = preview ? review(cwd,adapter) : projectStore(cwd, idea)
+  const assets = preview ? previewFiles : files
   store.view()
   const key = randomBytes(24).toString('hex')
   let origin, closing = false
@@ -39,7 +48,7 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
     const send = (code, value, type = 'application/json') => {
       res.writeHead(code, {
         'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
-        'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff'
       })
       res.end(type === 'application/json' ? JSON.stringify(value) : value)
@@ -47,18 +56,25 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
     try {
       if (closing || 'http://' + req.headers.host !== origin ||
           (req.headers.origin && req.headers.origin !== origin)) return send(403, { error: '仅限本机工作台' })
-      if (req.method === 'GET' && files.has(req.url)) {
-        const [name, type] = files.get(req.url)
+      if (req.method === 'GET' && assets.has(req.url)) {
+        const [name, type] = assets.get(req.url)
         return send(200, fs.readFileSync(new URL(name, import.meta.url)), type)
       }
-      if (req.url !== '/api/intake') return send(404, { error: '未找到此页面' })
+      const route = preview && req.url.match(/^\/api\/preview(?:\/(capture|feedback|accept|withdraw)|\/image\/([0-9a-f-]{36}))?$/)
+      if (preview ? !route : req.url !== '/api/intake') return send(404, { error: '未找到此页面' })
       if (req.headers.authorization !== 'Bearer ' + key) return send(403, { error: '请使用终端显示的本次完整地址' })
+      if (preview) {
+        if (route[2] && req.method === 'GET') return send(200,store.image(route[2]),'image/png')
+        if (route[1] ? req.method !== 'POST' : req.method !== 'GET' || route[2])
+          return send(405, {error:'不支持该操作'})
+      }
       if (req.method === 'GET') return send(200, store.view())
       if (req.method !== 'POST') return send(405, { error: '不支持该操作' })
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
         return send(403, { error: '仅接受本页提交' })
       const payload = await body(req)
       if (closing) return send(409, { error: '服务已停止' })
+      if (preview) return send(200,await store.submit(route[1],payload))
       const result = store.save(payload)
       if (once) closing = true
       send(200, { ...result, once })
@@ -89,8 +105,22 @@ function openBrowser(url) {
 
 async function cli() {
   const args = process.argv.slice(2)
+  if (args[0] === '--preview') {
+    if (args.length === 1 || (args.length === 2 && args[1] === '--open')) {
+      const { server, url } = await start({ preview:true })
+      console.log('Peach MiniApp Delivery · 预览与反馈\n' + url)
+      console.log('请核对测试工程后操作。仅限本机，请勿转发地址。按 Ctrl+C 停止。')
+      if (args.includes('--open')) openBrowser(url)
+      const close = () => { server.close(); server.closeAllConnections() }
+      process.once('SIGINT',close)
+      process.once('SIGTERM',close)
+    } else {
+      console.log(JSON.stringify(await agentAction(process.cwd(),args.slice(1)),null,2))
+    }
+    return
+  }
   if (args.some(v => !['--open', '--once', '--read', '--idea-stdin'].includes(v)))
-    throw new Error('请在目标项目目录启动，仅支持 --open、--once、--read、--idea-stdin。')
+    throw new Error('请在目标项目目录启动，使用 --preview 或初始化选项 --open、--once、--read、--idea-stdin。')
   if (args.includes('--read')) {
     console.log(JSON.stringify(projectStore(process.cwd()).handoff(), null, 2))
     return

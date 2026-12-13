@@ -2,7 +2,8 @@
 
 ## 0.1.0-alpha.3 · 候选版 / Unreleased
 
-- 新增可选的四步本地工作台，在用户确认后保存私有项目档案。宿主读取后按原流程规划，已有项目和无本地网页能力的宿主继续使用聊天。
+- [#3](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/3) 新增独立的本地「预览与反馈」模式。支持微信模拟器原图、私有任务、宿主显式领取、复测对比和人工确认。Added a separate simulator review mode with explicit task claiming and before/after captures.
+- 新增可选的四步本地工作台，在用户确认后保存私有项目档案。宿主读取后按原流程规划，无本地网页能力时继续使用聊天。
 - 修复 [#2](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/2) 中的起步方案问题。按年核算价格、免费期与续费条件，缺项保留未知。区分官方原文、适用判断及实施建议。分开确认项和建议，每轮只推进一个关键决策。
 - Added optional local project intake and handoff using the existing project state. Improved annual cost checks, evidence attribution and first-turn planning.
 
