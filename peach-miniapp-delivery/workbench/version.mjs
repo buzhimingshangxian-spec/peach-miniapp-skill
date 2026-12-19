@@ -1,0 +1,20 @@
+import { digest } from './preview-store.mjs'
+
+// Budget, timestamps and delivery stages do not change the design brief.
+const keys=['project_name','project_kind','summary','entity','features','roles','payment','detail','extra']
+export function requirements(workspace,state) {
+  const form=state.intake
+  const values=keys.map(k=>[k,state[k]??null,form?.fields?.[k]?.status??null,form?.fields?.[k]?.value??null])
+  const tuple=[workspace,values]
+  if(form?.generation) tuple.push(form.generation)
+  return digest(JSON.stringify(tuple))
+}
+
+export function mismatch(record,live) {
+  if(!record?.workspace || !record.requirements || !record.project || !Object.hasOwn(record,'design'))
+    return '缺少工程或需求版本，仅供历史查看。'
+  if(record.workspace!==live.workspace || record.project!==live.project) return '工程已切换。'
+  if(record.requirements!==live.requirements) return '项目需求已变化。'
+  if((record.design?.sha256??null)!==(live.design?.sha256??null)) return '设计基线已变化。'
+  return ''
+}

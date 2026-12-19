@@ -58,6 +58,7 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
   }
   const store = design ? designs() : preview ? review(cwd,adapter) : projectStore(cwd, idea)
   const assets = new Map(designFiles)
+  assets.set('/autosave.mjs',['autosave.mjs','text/javascript'])
   if (preview) assets.set('/design?from=preview', assets.get('/design'))
   if (design) assets.set('/', assets.get('/design'))
   else for (const [url,file] of preview ? previewFiles : files) assets.set(url,file)
@@ -81,8 +82,8 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
         return send(200, fs.readFileSync(new URL(name, import.meta.url)), type)
       }
       const designRoute = req.url.match(/^\/api\/design(?:\/(save|confirm|draft|discard)|\/(image|preview)\/([0-9a-f-]{36}))?$/)
-      const route = preview && req.url.match(/^\/api\/preview(?:\/(capture|feedback|accept|withdraw)|\/image\/([0-9a-f-]{36}))?$/)
-      if (!designRoute && (design || (preview ? !route : req.url !== '/api/intake'))) return send(404, { error: '未找到此页面' })
+      const route = preview && req.url.match(/^\/api\/preview(?:\/(capture|feedback|draft|accept|withdraw)|\/image\/([0-9a-f-]{36}))?$/)
+      if (!designRoute && (design || (preview ? !route : !['/api/intake','/api/intake/draft'].includes(req.url)))) return send(404, { error: '未找到此页面' })
       if (req.headers.authorization !== 'Bearer ' + key) return send(403, { error: '请使用终端显示的本次完整地址' })
       if (designRoute) {
         if (req.method === 'GET' && designRoute[2]) {
@@ -97,14 +98,18 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
         if (route[1] ? req.method !== 'POST' : req.method !== 'GET' || route[2])
           return send(405, {error:'不支持该操作'})
       }
-      if (req.method === 'GET') return send(200, store.view())
+      if (req.method === 'GET' && req.url !== '/api/intake/draft') return send(200, store.view())
       if (req.method !== 'POST') return send(405, { error: '不支持该操作' })
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
         return send(403, { error: '仅接受本页提交' })
       const payload = await body(req, ['save','draft'].includes(designRoute?.[1]) ? maxTotal*4/3+131072 : 32768)
       if (closing) return send(409, { error: '服务已停止' })
-      if (designRoute) return send(200,designs().submit(designRoute[1],payload))
+      if (designRoute) {
+        if(designRoute[1]!=='confirm') ensure(typeof payload?.requirements==='string','请重新载入当前需求版本。')
+        return send(200,designs().submit(designRoute[1],payload))
+      }
       if (preview) return send(200,await store.submit(route[1],payload))
+      if (req.url==='/api/intake/draft') return send(200,store.draft(payload))
       const result = store.save(payload)
       if (once) closing = true
       send(200, { ...result, once })

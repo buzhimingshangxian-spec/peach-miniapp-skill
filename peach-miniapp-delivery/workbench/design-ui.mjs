@@ -49,7 +49,7 @@ async function persist(){
     const rows=refs.slice()
     try{
       const next=await api('/draft',{workspace:state.workspace,revision:state.revision,
-        draftId:state.draft?.id??null,input:collect(false)})
+        requirements:state.requirements,draftId:state.draft?.id??null,input:collect(false)})
       rows.forEach((r,i)=>{r.id=next.draft.references[i].id;r.file=null})
       state.draft=next.draft
     }catch(e){
@@ -57,7 +57,7 @@ async function persist(){
       // are untouched by other editors. Never reset controls from a poll.
       if(e.message.includes('设计记录已变化')){
         const updated=await api().catch(()=>null)
-        if(updated && updated.revision!==state.revision &&
+        if(updated && updated.requirements===state.requirements && updated.revision!==state.revision &&
           updated.input?.savedAt===state.input?.savedAt && updated.draft?.id===state.draft?.id){
           state=updated
           $('locked').disabled=!updated.baseline
@@ -193,7 +193,7 @@ function editor(input){
   refs=[]
   $('refs').replaceChildren()
   $('words').replaceChildren()
-  const values=state.draft?.values || input?.confirmed||{}
+  const values=state.draft?.values || (state.inputStale?{styles:input?.confirmed.styles}:input?.confirmed)||{}
   choices('styles',styles,values.styles)
   choices('focus',aspects,values.focus)
   for(const [k,hint] of Object.entries({likes:'例如，大留白、重点清晰',dislikes:'例如，花哨渐变、密集卡片',
@@ -201,7 +201,8 @@ function editor(input){
     field($('words'),preferences[k],hint,values[k]).id=k
   }
   count()
-  $('tip').textContent=state.baseline?'保存偏好不会更改已确认的基线。':'没有参考？让助手根据业务提供 2–3 个方向。'
+  $('tip').textContent=state.inputStale || state.draftStale ?
+    '需求已变化。旧草稿与业务资料仅供历史查阅，仅风格可作参考，请核对后重新保存。':state.baseline?'保存偏好不会更改已确认的基线。':'没有参考？让助手根据业务提供 2–3 个方向。'
 }
 function rows(values,names){
   const dl=el('dl')
@@ -235,6 +236,7 @@ function results(){
   box.replaceChildren()
   const {proposal:p,input,baseline}=state
   if(!input) return
+  if(state.inputStale) box.append(el('p','偏好来自旧需求，请重新核对并保存后再生成方案。','note warn'))
   if(!p && !state.baselineStale && baseline?.preferences.savedAt===input.savedAt){
     box.append(el('h2','本轮方案已确认'),el('p','局部修改可直接在预览中反馈。需要整体改版时，请先和助手核对影响范围。','muted'),
       button('查看当前基线',()=>show('locked')))
@@ -338,10 +340,10 @@ async function render(next,tab){
   $('locked').disabled=!next.baseline
   $('review').disabled=!next.input
   editor(next.input)
-  for(const r of next.draft?.references||next.input?.references||[]) reference(r,r.image?await api('/image/'+r.id):null)
+  for(const r of next.draft?.references||(next.inputStale?[]:next.input?.references)||[]) reference(r,r.image?await api('/image/'+r.id):null)
   results()
   locked()
-  show(tab || (next.draft?'edit':next.proposal?'review':next.baseline && next.baseline.preferences.savedAt===next.input.savedAt?'locked':next.input?'review':'edit'))
+  show(tab || (next.draft||next.inputStale||next.draftStale?'edit':next.proposal?'review':next.baseline && next.baseline.preferences.savedAt===next.input.savedAt?'locked':next.input?'review':'edit'))
 }
 async function send(action,payload){
   if(busy) return
@@ -350,7 +352,7 @@ async function send(action,payload){
     if(!await flush()) return
     if(action==='confirm' && (pending() || changedElsewhere)) return error('请先核对偏好草稿。')
     const next=await api('/'+action,{workspace:state.workspace,revision:state.revision,
-      ...(action==='confirm'?{}:{draftId:state.draft?.id??null}),...payload})
+      ...(action==='confirm'?{}:{requirements:state.requirements,draftId:state.draft?.id??null}),...payload})
     await render(next,action==='save'?'review':action==='discard'?'edit':'locked')
   } catch(e){error(e.message)}
   finally {block(false)}
@@ -360,6 +362,10 @@ async function refresh(){
   const version=state.revision
   try {
     const next=await api()
+    if(!busy && !saving && !dirty && next.requirements!==state.requirements){
+      await render(next,'edit')
+      return
+    }
     if(!busy && !saving && !dirty && current==='locked' && state.revision===version){
       if(next.requirements!==state.requirements || next.revision!==version){
         if(next.draft?.id!==state.draft?.id || next.input?.savedAt!==state.input?.savedAt)

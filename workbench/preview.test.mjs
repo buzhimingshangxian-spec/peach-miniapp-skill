@@ -107,9 +107,9 @@ test('源码漂移、越界改动、失败重试与追加意见',async t=>{
   assert.equal(service.view().captures.length,1)
   adapter.capture=capture
   const shot=await service.retest(task.id,changes)
-  const next=await service.submit('feedback',{captureId:shot.id,revision:5,comment:'继续修改'})
+  const next=await service.submit('feedback',{captureId:shot.id,revision:service.view().revision,comment:'继续修改'})
   assert.equal(service.view().tasks[0].status,'changes_requested')
-  const cancel=await service.submit('withdraw',{revision:6,taskId:next.id})
+  const cancel=await service.submit('withdraw',{revision:service.view().revision,taskId:next.id})
   assert.equal(cancel.status,'withdrawn')
 })
 
@@ -167,7 +167,7 @@ test('HTTP 接口仅本机、同源、持会话访问，不允许网页领取或
   const post=(route,body,extra)=>fetch(root+route,{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)})
   assert.equal((await fetch(root)).status,403)
   assert.equal((await post('/capture',f.input,{Origin:'https://external.example'})).status,403)
-  for(const p of ['/claim','/retest','/image/..%2Fsecret','?project=x']) assert.equal((await post(p,{})).status,404)
+  for(const p of ['/claim','/resume','/retest','/image/..%2Fsecret','?project=x']) assert.equal((await post(p,{})).status,404)
   const capture=await (await post('/capture',f.input)).json()
   assert.equal((await post('/capture',f.input)).status,409)
   assert.equal((await fetch(root+'/image/'+capture.id)).status,403)
@@ -204,10 +204,11 @@ test('只重放已知示例的指定状态，拒绝未知状态、错误日期�
     const b=Buffer.concat([Buffer.from(name),body])
     return Buffer.concat([word(body.length),b,word(crc32(b))])
   }
-  function rgb(n,clock=0){
+  function rgb(n,clock=0,action=0){
     const pixels=Buffer.alloc(40)
     pixels[1]=clock
     pixels[13]=n
+    pixels[37]=action
     return Buffer.concat([pixel.subarray(0,8),chunk('IHDR',Buffer.concat([word(1),word(10),Buffer.from([8,2,0,0,0])])),
       chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))])
   }
@@ -232,19 +233,44 @@ test('只重放已知示例的指定状态，拒绝未知状态、错误日期�
     checkScene(data,scene,12)
     assert.throws(()=>checkScene({...data,dayIndex:0},scene,12))
     assert.throws(()=>checkScene(data,scene,11))
-    return {bytes,width:1,height:10,pageId:12,verifiedScene:{...scene,...regions(bytes)}}
+    return {bytes,width:1,height:10,pageId:12,verifiedText:scene.button,verifiedScene:{...scene,...regions(bytes)}}
   }
   const shot=await service.submit('capture',capture)
   const task=await service.submit('feedback',{revision:1,captureId:shot.id,comment:'调整满约按钮'})
   assert.equal(service.claim(task.id).task.scene,'full')
-  fs.appendFileSync(file,'<!-- changed -->')
+  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('请选择','请选择其他日期'))
   bytes=rgb(8,127)
   await assert.rejects(service.retest(task.id,[name]),/画面没有变化/)
   assert.equal(service.view().captures.length,1)
   bytes=rgb(22)
-  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('请选择','请选择其他日期'))
   await assert.rejects(service.retest(task.id,[name]),/按钮文案与画面变化不一致/)
-  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('请选择其他日期','请选择'))
+  bytes=rgb(22,0,44)
+  await assert.rejects(service.retest(task.id,[name]),/受保护/)
+  bytes=rgb(8,0,44)
   assert.equal((await service.retest(task.id,[name])).scene,'full')
-  assert.deepEqual(calls,['full','full','full','full'])
+  assert.deepEqual(calls,['full','full','full','full','full'])
+})
+
+test('只有明确声明的已有文件允许进入人工复核，权限丢失后拒绝恢复',async t=>{
+  const {cwd,service,source,submit}=fixture(t)
+  const stylesheet=path.join(cwd,'app.wxss')
+  fs.writeFileSync(stylesheet,'view {color:black}')
+  const task=await submit()
+  assert.throws(()=>service.claim(task.id,undefined,['../other']))
+  service.claim(task.id,undefined,['app.wxss'])
+  service.suspend(task.id)
+  if(process.platform!=='win32'){
+    fs.chmodSync(stylesheet,0o400)
+    try { assert.throws(()=>service.resume(task.id),/权限/) }
+    finally { fs.chmodSync(stylesheet,0o600) }
+  }
+  service.resume(task.id)
+  fs.writeFileSync(source,'<view>越界</view>')
+  await assert.rejects(service.retest(task.id,[page+'.wxml']),/超出/)
+  fs.writeFileSync(source,'<view>版本一</view>')
+  fs.writeFileSync(stylesheet,'view {color:gray}')
+  await service.retest(task.id,['app.wxss'])
+  const {status,result}=service.view().tasks[0]
+  assert.equal(status,'awaiting_human_review')
+  assert.match(result.report.manual,/人工/)
 })

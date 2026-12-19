@@ -44,7 +44,7 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
 ```
 
 1. 浏览器未自动打开时，复制终端的完整 `http://127.0.0.1:端口/#会话值`。端口由系统分配，地址不要转发。按 Ctrl+C 停止。可加 `--once` 在成功保存后退出。宿主可加 `--idea-stdin` 从标准输入提供不超过 500 字的脱敏建议，输入结束后关闭标准输入。
-2. 选择类型、填写名称。其余项可跳过。浏览器刷新会放弃未保存的改动。核对预览，点击「确认并生成项目档案」。仅在此时写入 `.peach-miniapp/state.json` 和同目录的忽略规则。不要输入证件、密钥和客户信息。
+2. 选择类型、填写名称。其余项可跳过。输入后会在 `.peach-miniapp/` 写入 `intake-draft.json` 和忽略规则。看到本机保存提示后，刷新或重新启动可恢复草稿。核对预览并点击「确认并生成项目档案」后才写入 `state.json`，清理对应草稿。不要输入证件、密钥和客户信息。
 3. 回到原对话，请助手读取已确认资料，单列建议和未知项，继续规划。也可在相同目录运行下方命令核对摘要。档案内容属于私有资料，请勿提交到 Git。保存本身不会开始规划、部署或购买。
 4. 初始化期间重新运行启动命令可继续编辑。工作台绑定启动目录，检测到已有代码、其他档案、阶段推进或目录迁移会拒绝初始化。请按已有项目流程续作。缺少本地能力、只要方案或用户不想填表时直接用聊天。
 
@@ -52,7 +52,7 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
 node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --read
 ```
 
-If necessary, open the full loopback URL printed in the terminal. Keep it private. Press Ctrl+C to stop, or add `--once` to stop after saving. Only the type and name are required. After confirmation, ask the host to read the private state and continue planning. Use `--read` to inspect the summary. Before development, you can reopen the saved form from the same directory. For existing projects or hosts without local tools, continue in chat.
+If necessary, open the full loopback URL printed in the terminal. Keep it private. Press Ctrl+C to stop, or add `--once` to stop after saving. Only the type and name are required. Intake, design and feedback drafts are private to the project and its revision. Wait for the local save indicator before closing the tab. After confirmation, ask the host to read the private state and continue planning. Use `--read` to inspect the summary. Before development, you can reopen the saved form from the same directory. For existing projects or hosts without local tools, continue in chat.
 
 开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/*.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
 
@@ -81,11 +81,11 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open
 ```
 
 1. 核对显示的工程绝对路径并选择已注册页面。需要切换工程时停止服务，在另一目录启动。浏览器不能输入任意工程路径。工具会打开工程并重编译指定页面。该模式适用于无需参数、无真实交易的本地前端页面。
-2. 对照真图、标题、时间与版本填写意见，提交后在对话中请助手领取。工作台会定期读取本地状态，不会自动启动助手。宿主按[领取与复测说明](../peach-miniapp-delivery/references/testing.md)操作。复测后可点图放大，确认或继续反馈。每个工程同一时间处理一条任务。
+2. 对照真图、标题、时间与版本填写意见，提交后在对话中请助手领取。工作台会定期读取本地状态，不会自动启动助手。宿主按[领取与复测说明](../peach-miniapp-delivery/references/testing.md)操作。复测后可点图放大，确认或继续反馈。每个工程同一时间处理一条任务。意见草稿仅恢复到原项目、原需求和原截图。历史截图可查看，失效后请撤回旧任务并重新取图。主动暂停时可复制恢复指令给助手，复测失败时展开差异核对，再请助手修正并重试。
 3. 小程序源码在子目录时，私有文件默认位于工程的 `.peach-miniapp/preview/`。当源码根与工程根相同时，为避免数据被打包，使用与工程同级的 `.<工程名>.peach-preview/`。目录包含 Git 忽略规则、review.json 和原图。移动工程、切换测试号或改动已记录的源码会触发保护。请勿提交或转发私有内容。
 4. 不支持的环境请使用原有聊天与初始化流程。不会用网页示意图代替真实模拟器。代码基线不含 Git 元数据、宿主配置、node_modules、私有项目记录和开发者工具的个人配置。遇到软链接、单文件超过 32 MB、总量超过 128 MB 或超过一万个文件的工程会停止扫描。
 
-Use a trusted test project with a test account and no production side effects. Start in its root and verify the page. The browser saves feedback locally. Ask the host explicitly to claim it and retest. Review both simulator captures before approving. This mode uses the standard Mac installation and the bundled Codex client interface. Other environments can use the original chat and intake flow.
+Use a trusted test project with a test account and no production side effects. Start in its root and verify the page. The browser saves feedback locally. Ask the host explicitly to claim it and retest. A paused task can be resumed by the host after rechecking the original scope, permissions and version. Outdated captures are for historical review only. Review both simulator captures before approving. This mode uses the standard Mac installation and the bundled Codex client interface. Other environments can use the original chat and intake flow.
 
 ## 可选的离线检查 · Optional offline check
 

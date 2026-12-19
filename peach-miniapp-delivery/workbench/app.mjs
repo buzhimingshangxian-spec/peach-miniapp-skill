@@ -1,3 +1,4 @@
+import { autosave } from './autosave.mjs'
 import { fields, categories, validate } from './schema.mjs'
 
 const $ = id => document.getElementById(id)
@@ -48,8 +49,16 @@ const steps = [
 ]
 const panel = $('panel')
 let values, revision, proposal, step = 0, furthest = 0, busy = false
-async function api(data) {
-  const response = await fetch('/api/intake', {
+let workspace,draftId=null
+const draftStatus=element('small','','muted')
+panel.after(draftStatus)
+const drafts=autosave(async()=>{
+  const result=await api({workspace,revision,draftId,values},'/draft')
+  draftId=result.id
+},text=>{draftStatus.textContent=text},error)
+async function api(data,route='') {
+  const response = await fetch('/api/intake'+route, {
+    keepalive:route==='/draft',
     method: data ? 'POST' : 'GET',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: data ? JSON.stringify(data) : undefined
@@ -77,7 +86,7 @@ function field(key, placeholder, multi = false, title = '') {
   el.value = values[key] || ''
   el.placeholder = placeholder
   if (key.startsWith('budget_')) el.inputMode = 'decimal'
-  el.oninput = () => { values[key] = el.value; error() }
+  el.oninput = () => { values[key] = el.value; error(); drafts.edit() }
   wrap.append(tag, el)
   return wrap
 }
@@ -92,6 +101,7 @@ function choices(key) {
     const b = button('', () => {
       if (isKind && values[key] !== val) values.detail = ''
       values[key] = val
+      drafts.edit()
       for (const item of group.children) item.setAttribute('aria-pressed', String(item === b))
       error()
     }, isKind ? 'choice' : 'pill')
@@ -242,7 +252,10 @@ $('form').onsubmit = async e => {
   error()
   $('next').disabled = true
   try {
-    const result = await api({confirm:true,revision,values:validate(values)})
+    if(!await drafts.flush()) return
+    const result = await api({confirm:true,workspace,revision,draftId,values:validate(values)})
+    draftId=null
+    draftStatus.textContent=''
     revision = result.revision
     complete(result)
   } catch (e) { error(e.message) }
@@ -250,11 +263,14 @@ $('form').onsubmit = async e => {
 }
 try {
   const data = await api()
-  values = data.values
+  workspace=data.workspace
+  draftId=data.draft?.id??null
+  values = data.draft?.values??data.values
   revision = data.revision
   proposal = data.proposal
   go(0,true)
-  if (revision) $('intro').textContent = '已载入上次确认的资料。修改后请重新核对并保存。'
+  if(data.draft) draftStatus.textContent='已恢复本机草稿，尚未确认。'
+  else if (revision) $('intro').textContent = '已载入上次确认的资料。修改后请重新核对并保存。'
 } catch (e) {
   $('heading').textContent = '暂时无法打开项目'
   error(e.message)

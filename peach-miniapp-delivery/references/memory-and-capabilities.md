@@ -19,7 +19,7 @@
 
 ### 在现有 state.json 中读取初始化资料
 
-`intake.source` 是 `peach-workbench`。`workspace` 是工作目录标识，用于防止跨项目改写。顶层项目名和类型沿用模板，详细输入保存在 `intake.fields`。规则见 [schema.mjs](../workbench/schema.mjs)。
+`intake.source` 是 `peach-workbench`。`workspace` 是工作目录标识，用于防止跨项目改写。顶层项目名和类型沿用模板，详细输入保存在 `intake.fields`。关键业务字段变化时工作台更新可选的 `intake.generation`，即使改回原文也需要重新核对。预算、资源或阶段变动不改变需求版本。初始化草稿按工作区和原档案摘要保存到 `intake-draft.json`，不可用作已确认输入。规则见 [schema.mjs](../workbench/schema.mjs)。
 
 | 资料 | 字段 |
 | --- | --- |

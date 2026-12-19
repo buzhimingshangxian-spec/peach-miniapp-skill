@@ -63,5 +63,5 @@ export function regions(raw){
   const band=(start,end)=>digest(pixels.subarray(Math.floor(height*start)*stride,Math.ceil(height*end)*stride))
   // Relative bands for this fixture only. Rendering noise in the cover image is irrelevant
   // when proving a new date grid or changed CTA.
-  return {content:band(0.12,0.96),calendar:band(0.38,0.70),action:band(0.80,0.96)}
+  return {content:band(0.12,0.96),protected:band(0.29,0.80),calendar:band(0.38,0.70),action:band(0.80,0.96)}
 }

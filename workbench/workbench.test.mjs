@@ -22,9 +22,10 @@ function tmp(t) {
   return dir
 }
 async function service(t) {
-  const result = await start({cwd:tmp(t)})
+  const dir=tmp(t)
+  const result = await start({cwd:dir})
   t.after(() => { result.server.close(); result.server.closeAllConnections() })
-  return result
+  return {...result,dir}
 }
 
 test('A · 只有最终确认才创建项目档案，继续规划不伪报完成', t => {
@@ -168,7 +169,7 @@ test('输入类型、长度、预算和伪造状态均受校验',t=>{
 })
 
 test('本机随机端口、固定资源、拒绝越界、跨站和无会话提交',async t=>{
-  const {server,url}=await service(t)
+  const {server,url,dir}=await service(t)
   const {origin,hash,port}=new URL(url)
   assert.equal(server.address().address,'127.0.0.1')
   assert.ok(Number(port)>0)
@@ -189,7 +190,14 @@ test('本机随机端口、固定资源、拒绝越界、跨站和无会话提�
   assert.equal(await send(route,{...headers,Origin:'https://example.org'},'{}'),403)
   assert.equal(await send(route,headers,'{'),400)
   assert.equal(await send(route,headers,'x'.repeat(33000)),400)
-  assert.equal(await send(route,headers,JSON.stringify(payload())),200)
+  const draftRoute=route+'/draft'
+  const workspace=projectStore(dir).view().workspace
+  const draft={workspace,revision:null,draftId:null,values:{project_name:'草稿'}}
+  assert.equal(await send(draftRoute,{...headers,Origin:'https://invalid.example'},JSON.stringify(draft)),403)
+  assert.equal(await send(draftRoute,headers,JSON.stringify(draft)),200)
+  assert.equal(await send(draftRoute,headers,JSON.stringify(draft)),409)
+  const draftId=projectStore(dir).view().draft.id
+  assert.equal(await send(route,headers,JSON.stringify({...payload(),draftId})),200)
   assert.equal(await send(route,headers,JSON.stringify(payload())),409)
 })
 
@@ -211,4 +219,25 @@ test('命令行启动、从标准输入接收待确认想法、保存后自动�
   assert.equal((await response.json()).once,true)
   assert.equal((await exited)[0],0)
   assert.deepEqual(projectStore(dir).handoff().proposed,['建议提供礼品卡'])
+})
+
+test('初始化草稿跨重启、隔离空白项目、拒绝并发和过期保存，确认时才生成档案',t=>{
+  const a=tmp(t), b=tmp(t)
+  const store=projectStore(a)
+  const {workspace,revision}=store.view()
+  const values={project_kind:'预约服务',project_name:'  甲店  ',budget_max:'1.'}
+  const request={workspace,revision,draftId:null,values}
+  const {id}=store.draft(request)
+  assert.deepEqual(projectStore(a).view().draft.values,values)
+  assert.throws(()=>store.handoff())
+  assert.throws(()=>store.draft(request))
+  assert.throws(()=>projectStore(b).draft(request))
+  assert.equal(projectStore(b).view().draft,null)
+  assert.throws(()=>store.save(payload()))
+  assert.throws(()=>store.draft({...request,draftId:id,values:{...values,path:'../'}}))
+  const saved=store.save({...payload(),draftId:id,workspace})
+  assert.equal(store.view().draft,null)
+  assert.throws(()=>store.draft({...request,draftId:id}))
+  assert.ok(fs.existsSync(saved.file))
+  assert.deepEqual(store.handoff().confirmed,sample)
 })

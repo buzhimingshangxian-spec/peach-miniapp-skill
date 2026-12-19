@@ -1,3 +1,4 @@
+import { requirements as fingerprint, mismatch } from './version.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -142,18 +143,22 @@ export function designStore(cwd) {
     const state=JSON.parse(readFile(intake,65536))
     const form=state.intake
     ensure(!form || form.workspace===workspace,'项目档案与工作区不一致。')
-    const keys=['project_name','project_kind','summary','entity','features','roles','payment','detail','extra']
-    const values=keys.map(k=>[k,state[k]??null,form?.fields?.[k]?.status??null,form?.fields?.[k]?.value??null])
-    return digest(JSON.stringify([workspace,values]))
+    return fingerprint(workspace,state)
+  }
+  function context(data=state(),version=requirements(),b=baseline(data)){
+    const approved=b?.requirements===version ? b : null
+    const design=approved ? {version:approved.version,sha256:approved.sha256} : null
+    return {workspace,project:target?.key||null,requirements:version,design}
   }
   function attach(id){
     ensure(target && validId(id),'只能引用本工程的真实预览编号。')
     const store=privateStore(target)
     const shot=store.state().captures.find(item=>item.id===id)
-    ensure(shot && shot.source===target.source().hash && shot.provider==='wechatide/simulator_screenshot',
+    const live=context()
+    ensure(shot && !mismatch(shot,live) && shot.source===target.source().hash && shot.provider==='wechatide/simulator_screenshot',
       '方案截图已过期或不属于当前工程，请重新取图。')
     store.image(id)
-    return {id,sha256:shot.sha256,source:shot.source,page:shot.page,scene:shot.scene||'default',time:shot.time}
+    return {...live,id,sha256:shot.sha256,source:shot.source,page:shot.page,scene:shot.scene||'default',time:shot.time}
   }
   function inspect(create=false) {
     check()
@@ -190,14 +195,19 @@ export function designStore(cwd) {
   function view() {
     const data=state(), p=data.proposal, b=baseline(data), version=requirements()
     const stale=!!p && (p.workspace!==workspace || p.requirements!==version)
-    const baselineStale=!!b?.requirements && b.requirements!==version
+    const baselineStale=!!b && b.requirements!==version
+    const live=context(data,version,b)
+    const inputStale=!!data.input && !data.input.skip && data.input.requirements!==version
+    const draftStale=!!data.draft && data.draft.requirements!==version
+    if(draftStale) delete data.draft
     const source=p?.directions.some(d=>d.preview) && target ? target.source().hash : null
     const checks=p?.directions.map(d=>{
       const problems=conflicts(data.input,d)
+      if(d.preview && mismatch(d.preview,live)) problems.push('截图已过期。'+mismatch(d.preview,live))
       if(d.preview && d.preview.source!==source) problems.push('截图对应的源码已变化，请重新取图并更新方案。')
       return problems
     })||[]
-    return {root,index,...data,requirements:version,stale,checks,baselineStale,baseline:b}
+    return {root,index,...data,requirements:version,inputStale,draftStale,stale,checks,baselineStale,baseline:b}
   }
   function preview(id){
     ensure(target && validId(id) && state().proposal?.directions.some(d=>d.preview?.id===id))
@@ -227,9 +237,16 @@ export function designStore(cwd) {
       const data=state()
       ensure(data.revision===revision,changed)
       const old=baseline(data)
-      const pending=data.draft?.references||[]
       const before=requirements()
+      const prior=data.proposal
+      if(data.draft && data.draft.requirements!==before){
+        uploads.push(['draft-'+randomUUID()+'.json',JSON.stringify(data.draft)])
+        delete data.draft
+      }
+      const pending=data.draft?.references||[]
       change(data,uploads,old)
+      if(prior && prior.id!==data.proposal?.id)
+        uploads.push(['proposal-'+randomUUID()+'.json',JSON.stringify(prior)])
       if(!drafting) data.revision++
       data.project=target?.key || null
       const raw=JSON.stringify(data,null,2)+'\n'
@@ -264,18 +281,22 @@ export function designStore(cwd) {
     if(['save','draft','discard'].includes(action)){
       const drafting=action!=='save'
       exact(payload,['workspace','revision',...(action==='discard'?[]:['input']),
+        ...(Object.hasOwn(payload,'requirements')?['requirements']:[]),
         ...(drafting||Object.hasOwn(payload,'draftId')?['draftId']:[])])
       ensure(payload.workspace===workspace,changed)
       return write(payload.revision,(data,uploads)=>{
+        const version=requirements()
+        ensure(!Object.hasOwn(payload,'requirements') || payload.requirements===version,'项目需求已变化，请重新载入。')
         ensure((payload.draftId??null)===(data.draft?.id??null),'草稿已变化，请先重新载入，避免覆盖其他窗口的修改。')
         if(action==='discard'){delete data.draft;return}
-        const saved=data.input?.references||[]
+        const saved=data.input?.requirements===version ? data.input.references : []
         const prior={references:[...saved,...(data.draft?.references||[])]}
         const input=brief(payload.input,prior,uploads,drafting)
         for(const ref of input.references){
           if(ref.image && !uploads.some(([name])=>name===imageName(ref))) image(ref.id)
           if(drafting && !saved.some(s=>s.id===ref.id)) ref.temporary=true
         }
+        Object.assign(input,{workspace,requirements:version})
         if(drafting){data.draft=input;return}
         delete data.draft
         data.input=input
@@ -312,6 +333,7 @@ export function designStore(cwd) {
   function template() {
     const {input,revision}=state()
     ensure(input,'请先保存偏好或跳过参考。')
+    ensure(input.skip || input.requirements===requirements(),'需求已变化，请重新核对并保存视觉偏好或跳过。')
     const spec=Object.fromEntries(Object.keys(labels).map(k=>[k,'']))
     return {workspace,revision,requirements:requirements(),summary:'',observations:sources(input).map(s=>({...s,status:'',detail:''})),
       unknown:[],directions:Array.from({length:input.references.length?1:2},()=>({name:'',reason:'',spec:{...spec}})),impact:''}
@@ -319,12 +341,19 @@ export function designStore(cwd) {
   function propose(input) {
     return write(input?.revision,data=>{
       ensure(data.input,'请先提交参考。')
+      ensure(data.input.skip || data.input.requirements===requirements(),'需求已变化，请重新核对并保存视觉偏好或跳过。')
       verifyImages(data.input)
       data.proposal=validateProposal(data,input,requirements(),attach)
     })
   }
   function handoff() {
     const data=view()
+    if(data.inputStale){
+      data.historicalInput=data.input
+      data.reusableStyles=data.input.confirmed.styles||[]
+      data.input=null
+    }
+    if(data.stale){data.historicalProposal=data.proposal;data.proposal=null}
     if(data.baselineStale){data.historicalBaseline=data.baseline;data.baseline=null}
     data.hasDraft=!!data.draft
     delete data.draft
@@ -333,9 +362,9 @@ export function designStore(cwd) {
   }
   function activeBaseline(){
     const b=baseline()
-    return b?.requirements && b.requirements!==requirements() ? null : b
+    return b?.requirements===requirements() ? b : null
   }
-  return {view,submit,image,preview,handoff,template,propose,baseline:activeBaseline}
+  return {view,submit,image,preview,handoff,template,propose,baseline:activeBaseline,context}
 }
 
 // Preview without a design record remains fully backwards compatible.

@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { atomic, readFile, validId } from './preview-store.mjs'
+import { requirements } from './version.mjs'
 import { fields, validate } from './schema.mjs'
 
 const template = JSON.parse(fs.readFileSync(new URL('../assets/project-state.json', import.meta.url), 'utf8'))
@@ -22,6 +24,7 @@ export function projectStore(cwd, idea = '') {
   const workspace = hash(root + '\0' + identity)
   const dir = path.join(root, '.peach-miniapp')
   const file = path.join(dir, 'state.json')
+  const draftFile=path.join(dir,'intake-draft.json')
   const ignore = path.join(dir, '.gitignore')
   const allowed = new Set(['.agents', '.git', '.gitignore', '.DS_Store', '.peach-miniapp'])
   check(root !== path.parse(root).root && fs.realpathSync(root) === root)
@@ -33,7 +36,7 @@ export function projectStore(cwd, idea = '') {
     check(fs.readdirSync(root).every(name => allowed.has(name)))
     if (!stat(dir)) return null
     const id = safeDirectory(dir)
-    check(fs.readdirSync(dir).every(name => ['state.json', '.gitignore', '.saving'].includes(name)))
+    check(fs.readdirSync(dir).every(name => ['state.json', 'intake-draft.json', '.gitignore', '.saving'].includes(name)))
     if (stat(ignore)) check(stat(ignore).isFile() && stat(ignore).nlink === 1 && stat(ignore).size === 2 &&
       fs.readFileSync(ignore, 'utf8') === '*\n')
     return id
@@ -58,7 +61,8 @@ export function projectStore(cwd, idea = '') {
       state.current_task === 'intake' && state.stages?.intake === 'NOT_RUN' &&
       Object.values(state.stages).every(s => s === 'NOT_RUN') &&
       Object.keys(state.confirmed_baselines).length === 0 &&
-      Object.keys(form).every(k => ['source', 'form_version', 'workspace', 'fields', 'proposal'].includes(k)))
+      Object.keys(form).every(k => ['source', 'form_version', 'workspace', 'fields', 'proposal', 'generation'].includes(k)))
+    check(!Object.hasOwn(form,'generation') || validId(form.generation))
     const values = {}
     check(Object.keys(form.fields).length === Object.keys(fields).length)
     for (const key of Object.keys(fields)) {
@@ -75,18 +79,65 @@ export function projectStore(cwd, idea = '') {
     return { revision: hash(raw), values: validate(values), proposal, state, id }
   }
 
+  function partial(values) {
+    check(values && typeof values==='object' && !Array.isArray(values))
+    for(const [name,value] of Object.entries(values)){
+      check(Object.hasOwn(fields,name) && typeof value==='string' &&
+        !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value),'请检查草稿内容。')
+      const rule=fields[name][1]
+      check(Array.isArray(rule) ? !value || rule.includes(value) : value.length<=rule,'请检查草稿选项和长度。')
+    }
+    return values
+  }
+
+  function draftFor(revision) {
+    if(!stat(draftFile)) return null
+    const draft=JSON.parse(readFile(draftFile,32768))
+    check(draft.workspace===workspace && validId(draft.id) && draft.schemaVersion===1)
+    if(draft.revision!==revision) return null
+    partial(draft.values)
+    return draft
+  }
+
   function view() {
     const { values, revision, proposal } = read()
-    return { values, revision, proposal }
+    return { values, revision, proposal, workspace, draft:draftFor(revision) }
+  }
+
+  function draft(payload) {
+    check(payload?.workspace===workspace && Object.keys(payload).every(k=>
+      ['workspace','revision','draftId','values'].includes(k)),conflict)
+    const values=partial(payload.values)
+    const current=read()
+    check(current.revision===payload.revision,conflict)
+    if(!current.id) fs.mkdirSync(dir,{mode:0o700})
+    const id=inspect(), lock=path.join(dir,'.saving')
+    check(id && (!current.id || current.id===id),conflict)
+    const fd=fs.openSync(lock,'wx',0o600)
+    try {
+      check(safeDirectory(dir)===id && read().revision===payload.revision &&
+        (draftFor(payload.revision)?.id??null)===payload.draftId,conflict)
+      if(!stat(ignore)) atomic(dir,'.gitignore','*\n')
+      const data={schemaVersion:1,workspace,revision:payload.revision,id:randomUUID(),
+        savedAt:new Date().toISOString(),values}
+      const body=JSON.stringify(data)
+      check(Buffer.byteLength(body)<=32768)
+      atomic(dir,'intake-draft.json',body,!!stat(draftFile))
+      return {id:data.id}
+    } finally {
+      fs.closeSync(fd)
+      if(safeDirectory(dir)===id) fs.unlinkSync(lock)
+    }
   }
 
   function save(payload) {
     check(payload && payload.confirm === true && Object.hasOwn(payload, 'revision') &&
-      Object.keys(payload).every(k => ['confirm', 'revision', 'values'].includes(k)), '请核对并明确确认项目资料')
+      Object.keys(payload).every(k => ['confirm', 'revision', 'values', 'draftId', 'workspace'].includes(k)), '请核对并明确确认项目资料')
     const values = validate(payload.values)
     const current = read()
     check(current.revision === payload.revision, conflict)
-    const state = current.state ?? structuredClone(template)
+    check(!Object.hasOwn(payload,'workspace') || payload.workspace===workspace,conflict)
+    const state = structuredClone(current.state ?? template)
     const cells = Object.fromEntries(Object.entries(values).map(([key, value]) =>
       [key, value ? { value, status: 'confirmed', source: 'user' } : empty()]))
     Object.assign(state, {
@@ -94,6 +145,11 @@ export function projectStore(cwd, idea = '') {
       intake: { source: 'peach-workbench', form_version: 1, workspace, fields: cells, proposal: current.proposal },
       next_action: '由宿主读取已确认的项目资料，继续立项规划。'
     })
+    if(current.state){
+      const previous=current.state.intake.generation
+      if(previous) state.intake.generation=previous
+      if(requirements(workspace,current.state)!==requirements(workspace,state)) state.intake.generation=randomUUID()
+    }
     if (!current.id) fs.mkdirSync(dir, { mode: 0o700 })
     const id = inspect()
     check(id && (!current.id || current.id === id), conflict)
@@ -103,6 +159,8 @@ export function projectStore(cwd, idea = '') {
     let written = false
     try {
       check(safeDirectory(dir) === id && read().revision === payload.revision, conflict)
+      const draft=draftFor(payload.revision)
+      check((draft?.id??null)===(payload.draftId??null),conflict)
       if (!stat(ignore)) fs.writeFileSync(ignore, '*\n', { flag: 'wx', mode: 0o600 })
       const text = JSON.stringify(state, null, 2) + '\n'
       check(Buffer.byteLength(text) < 65536, '档案超出大小限制')
@@ -118,6 +176,7 @@ export function projectStore(cwd, idea = '') {
         fs.renameSync(tmp, file)
         written = false
       }
+      if(draft && safeDirectory(dir)===id) fs.unlinkSync(draftFile)
       return { file, revision: hash(text) }
     } finally {
       fs.closeSync(lockFd)
@@ -139,5 +198,5 @@ export function projectStore(cwd, idea = '') {
     return { file, confirmed, proposed: proposal.status === 'proposed' && proposal.value !== confirmed.summary ? [proposal.value] : [], unknown,
       next_action: state.next_action }
   }
-  return { view, save, handoff }
+  return { view, draft, save, handoff }
 }

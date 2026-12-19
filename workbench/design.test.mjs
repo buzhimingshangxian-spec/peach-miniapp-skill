@@ -197,7 +197,10 @@ test('HTTP 接口限定本机、令牌、来源和固定资源，浏览器不能
     assert.equal((await fetch(origin+asset)).status,200)
   for(const endpoint of ['/api/intake','/api/preview','/api/design/propose','/api/design/image/..%2Ffile','/design.mjs','/api/design?file=x'])
     assert.equal((await fetch(origin+endpoint,{headers})).status,404)
-  const data={workspace,revision:0,input}
+  const {requirements}=designStore(cwd).view()
+  const data={workspace,revision:0,input,requirements}
+  assert.equal((await post('/save',{workspace,revision:0,input})).status,400)
+  assert.equal((await post('/save',{...data,requirements:'old'})).status,409)
   assert.equal((await post('/save',data,{Origin:'https://example.org'})).status,403)
   assert.equal((await post('/save',{...data,path:'../'})).status,400)
   const draftReq={...data,draftId:null}
@@ -205,7 +208,7 @@ test('HTTP 接口限定本机、令牌、来源和固定资源，浏览器不能
   const pending=await (await post('/draft',draftReq)).json()
   assert.equal(pending.input,null)
   assert.equal((await post('/draft',draftReq)).status,409)
-  assert.equal((await post('/discard',{workspace,revision:0,draftId:pending.draft.id})).status,200)
+  assert.equal((await post('/discard',{workspace,requirements,revision:0,draftId:pending.draft.id})).status,200)
   const saved=await (await post('/save',data)).json()
   assert.equal((await post('/save',data)).status,409)
   const img=root+'/image/'+saved.input.references[0].id
@@ -383,5 +386,162 @@ test('未绑定需求的早期候选方案保留供查阅，不能确认；旧�
   const legacy=JSON.parse(fs.readFileSync(index))
   legacy.approved.sha256=createHash('sha256').update(raw).digest('hex')
   fs.writeFileSync(index,JSON.stringify(legacy))
-  assert.equal(designStore(cwd).baseline().id,b.id)
+  assert.equal(designStore(cwd).baseline(),null)
+  assert.equal(designStore(cwd).handoff().historicalBaseline.id,b.id)
+})
+
+// Model a host updating its own state.json after the Mini Program exists.
+// Never initialize an existing code directory to simulate a requirements change.
+async function appointment(t) {
+  const {cwd}=fixture(t)
+  const intake=projectStore(cwd)
+  const {revision,values}=intake.view()
+  const record=intake.save({revision,confirm:true,values:{...values,project_name:'美甲',project_kind:'预约服务',features:'选择时段'}})
+  const nail=fs.readFileSync(record.file)
+  intake.save({revision:record.revision,confirm:true,values:{...values,features:'课程报名'}})
+  const art=fs.readFileSync(record.file)
+  const change=()=>fs.writeFileSync(record.file,art)
+  fs.writeFileSync(record.file,nail)
+  const page=addApp(cwd)
+  const d=designStore(cwd)
+  d.submit('save',{workspace:d.view().workspace,revision:0,input:skip})
+  const adapter={capability:()=>({available:true}),capture:async (cwd,page,expected)=>({
+    bytes:pixel,width:1,height:1,title:'单测',pageId:1,verifiedText:expected?.text})}
+  const service=review(cwd,adapter)
+  const capture=()=>service.submit('capture',{revision:service.view().revision,project:service.view().project,page,confirmed:true})
+  const shot=await capture()
+  const feedback=()=>service.submit('feedback',{captureId:shot.id,revision:service.view().revision,comment:'仅把按钮文字改为「到店」'})
+  const file=page+'.wxml', edit=text=>fs.writeFileSync(path.join(cwd,file),text)
+  return {cwd,page,change,d,service,capture,adapter,shot,feedback,file,edit}
+}
+
+test('无基线的美甲转画室，保留原图并阻断挂图、旧提案、待领取和再次反馈',async t=>{
+  const {d,service,change,shot,feedback}=await appointment(t)
+  const proposal=draft(d)
+  proposal.directions[0].captureId=shot.id
+  const prior=d.propose(proposal)
+  const task=await feedback()
+  assert.equal(shot.design,null)
+  assert.equal(task.requirements,prior.proposal.requirements)
+  assert.equal(task.workspace,prior.workspace)
+  change()
+  assert.match(service.view().captures[0].stale,/需求/)
+  assert.match(service.view().tasks[0].stale,/需求/)
+  assert.deepEqual(service.image(shot.id),pixel)
+  assert.throws(()=>service.claim(task.id),/需求/)
+  assert.throws(()=>d.submit('confirm',approve(prior)),/过期/)
+  const next=draft(d)
+  next.directions[0].captureId=shot.id
+  assert.throws(()=>d.propose(next),/过期/)
+  await service.submit('withdraw',{revision:2,taskId:task.id})
+  await assert.rejects(feedback(),/需求/)
+  assert.throws(()=>service.claim(task.id))
+  assert.equal(service.view().tasks.length,1)
+})
+
+test('版本变更阻断执行前检查、处理中复测和取图落盘',async t=>{
+  const {service,feedback,change,file}=await appointment(t)
+  const task=await feedback()
+  service.claim(task.id)
+  change()
+  assert.throws(()=>service.checkClaim(task.id),/需求/)
+  await assert.rejects(service.retest(task.id,[file]),/需求/)
+  await service.submit('withdraw',{revision:3,taskId:task.id})
+  const second=await appointment(t)
+  const original=second.adapter.capture
+  second.adapter.capture=(...args)=>{second.change();return original(...args)}
+  await assert.rejects(second.capture(),/需求/)
+  assert.equal(second.service.view().captures.length,1)
+})
+
+test('暂停时检查需求、状态、代码及重复恢复，禁用普通领取和复测旁路',async t=>{
+  const {service,feedback,edit,change,file}=await appointment(t)
+  const {id}=await feedback()
+  service.claim(id)
+  service.suspend(id)
+  assert.ok(service.view().tasks[0].canResume)
+  assert.throws(()=>service.claim(id))
+  await assert.rejects(service.retest(id,[file]),/显式恢复/)
+  edit('<button id="cta">未授权</button>')
+  assert.throws(()=>service.resume(id),/源码/)
+  assert.equal(service.view().tasks[0].canResume,false)
+  edit('<button id="cta">选课</button>')
+  assert.equal(service.resume(id).task.status,'in_progress')
+  assert.throws(()=>service.resume(id))
+  service.suspend(id)
+  change()
+  assert.throws(()=>service.resume(id),/需求/)
+  assert.match(service.view().tasks[0].recovery,/撤回/)
+})
+
+test('同一 WXML 改字夹带颜色、改错文案均暂停，修正后结果绑定版本，过期不可确认',async t=>{
+  const {d,service,feedback,edit,change,file,shot}=await appointment(t)
+  const task=await feedback()
+  const {scope}=service.claim(task.id,'#cta').task
+  assert.equal(scope.previous,'选课')
+  assert.equal(scope.selector,'#cta')
+  edit('<view style="color:blue">标题</view><button id="cta">到店</button>')
+  await assert.rejects(service.retest(task.id,[file]),/范围/)
+  const failed=service.view().tasks[0]
+  assert.equal(failed.status,'blocked')
+  assert.equal(failed.failures[0].report.lines[0].line,1)
+  assert.equal(service.view().captures.length,1)
+  assert.throws(()=>service.resume(task.id))
+  edit('<button id="cta">错误文案</button>')
+  await assert.rejects(service.retest(task.id,[file]),/指定/)
+  edit('<button id="cta">到店</button>')
+  const after=await service.retest(task.id,[file])
+  const {result}=service.view().tasks[0]
+  assert.equal(result.requirements,d.view().requirements)
+  assert.equal(result.source,after.source)
+  assert.equal(result.project,shot.project)
+  assert.equal(result.sha256,after.sha256)
+  assert.equal(result.report.target.text,'到店')
+  assert.match(service.view().captures[0].stale,/源码/)
+  assert.equal(service.view().captures[1].stale,'')
+  change()
+  await assert.rejects(service.submit('accept',{revision:service.view().revision,taskId:task.id,captureId:after.id}),/需求/)
+})
+
+test('旧预览仅供查阅，反馈草稿按截图隔离，提交后清理且防止过期窗口覆盖',async t=>{
+  const {service,shot,change,cwd,adapter,capture}=await appointment(t)
+  const request={revision:1,draftId:null,captureId:shot.id,comment:'反馈草稿'}
+  const draft=await service.submit('draft',request)
+  assert.equal(review(cwd,adapter).view().draft.comment,request.comment)
+  await assert.rejects(service.submit('draft',request),/草稿/)
+  await assert.rejects(service.submit('feedback',request),/草稿/)
+  assert.equal(service.view().tasks.length,0)
+  const task=await service.submit('feedback',{...request,draftId:draft.id})
+  assert.equal(service.view().draft,null)
+  await service.submit('withdraw',{revision:2,taskId:task.id})
+  await service.submit('draft',{...request,revision:3})
+  await capture()
+  assert.equal(service.view().draft,null)
+  const latest=service.view().captures.at(-1)
+  await service.submit('draft',{...request,revision:4,captureId:latest.id})
+  change()
+  assert.equal(service.view().draft,null)
+  const raw=JSON.parse(fs.readFileSync(service.view().index))
+  delete raw.captures.at(-1).requirements
+  fs.writeFileSync(service.view().index,JSON.stringify(raw))
+  assert.match(service.view().captures.at(-1).stale,/缺少/)
+  assert.deepEqual(service.image(latest.id),pixel)
+})
+
+test('跨业务版本只提供可参考的风格，旧偏好和草稿均不作为当前输入',t=>{
+  const {store,save,cwd,workspace}=fixture(t)
+  const v=save()
+  const payload={workspace,revision:v.revision,draftId:null,requirements:v.requirements,input:skip}
+  store.submit('draft',payload)
+  const intake=projectStore(cwd)
+  const {revision,values}=intake.view()
+  intake.save({revision,confirm:true,values:{...values,features:'选课'}})
+  assert.equal(store.view().draft,undefined)
+  assert.deepEqual(store.handoff().reusableStyles,input.styles)
+  assert.equal(store.handoff().input,null)
+  assert.throws(()=>store.submit('draft',payload),/需求/)
+  assert.throws(()=>store.propose(draft(store)),/需求/)
+  const updated=store.submit('save',{...payload,requirements:store.view().requirements})
+  assert.equal(updated.input.skip,true)
+  assert.ok(store.propose(draft(store)).proposal)
 })

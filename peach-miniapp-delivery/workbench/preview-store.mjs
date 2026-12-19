@@ -146,14 +146,14 @@ export function privateStore(target) {
       data.captures.every(c=>validId(c.id)) && data.tasks.every(t=>validId(t.id)))
     return data
   }
-  function write(revision, change) {
+  function write(revision, change, drafting=false) {
     inspect(true)
     const fd = fs.openSync(lock,'wx',0o600)
     try {
       const data = state()
       ensure(data.revision === revision,'记录已变化，请刷新后重新核对。')
       const result = change(data)
-      data.revision++
+      if(!drafting) data.revision++
       const text = JSON.stringify(data,null,2) + '\n'
       ensure(Buffer.byteLength(text) <= 2_000_000,'记录已达容量限制，请先归档。')
       inspect()

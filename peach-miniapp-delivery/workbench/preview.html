@@ -45,7 +45,9 @@
       <article class="canvas card">
         <div class="spread"><h2 id="title">模拟器截图</h2><span class="origin">微信开发者工具</span></div>
         <div id="route"></div>
+        <p class="note" id="stale" hidden></p>
         <div id="pictures"></div>
+        <details id="archive" hidden><summary>历史截图</summary><div id="older"></div></details>
         <p class="tip">点击图片查看原图</p>
       </article>
       <div class="side">
@@ -53,11 +55,13 @@
           <div class="spread"><h2>修改意见</h2><span id="badge"></span></div>
           <p id="hintText" class="muted"></p>
           <div id="active" class="note" hidden></div>
+          <p class="note" id="recovery" hidden></p>
           <button id="accept" class="primary" hidden>确认效果</button>
           <form id="commentForm">
             <label for="comment" id="label">具体想调整哪里？</label>
             <textarea rows="4" id="comment" placeholder="例如，希望把按钮文字改为「选择到店时间」" maxlength="1600" required></textarea>
             <div class="spread"><small>请勿填写凭据和客户信息</small><small id="length">0 / 1600</small></div>
+            <small id="draftStatus" role="status"></small>
             <button class="primary" id="submit" type="submit">提交修改意见</button>
           </form>
           <button id="withdraw" hidden>撤回本轮反馈</button>
