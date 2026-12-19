@@ -2,6 +2,7 @@
 
 ## 0.1.0-alpha.3 · 候选版 / Unreleased
 
+- [#4](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/4) 新增可跳过的设计参考、逐图偏好、宿主分析与版本化基线。预览关联已确认规范，文字复测可核验实际元素。Added optional design references, host proposals, approved design versions and simulator text checks.
 - [#3](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/3) 新增独立的本地「预览与反馈」模式。支持微信模拟器原图、私有任务、宿主显式领取、复测对比和人工确认。Added a separate simulator review mode with explicit task claiming and before/after captures.
 - 新增可选的四步本地工作台，在用户确认后保存私有项目档案。宿主读取后按原流程规划，无本地网页能力时继续使用聊天。
 - 修复 [#2](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/2) 中的起步方案问题。按年核算价格、免费期与续费条件，缺项保留未知。区分官方原文、适用判断及实施建议。分开确认项和建议，每轮只推进一个关键决策。

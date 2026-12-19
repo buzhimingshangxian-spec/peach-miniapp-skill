@@ -4,6 +4,9 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { projectStore } from './store.mjs'
+import { dirId, ensure } from './preview-store.mjs'
+import { designStore, designAction } from './design.mjs'
+import { maxTotal } from './design-schema.mjs'
 import { review, agentAction } from './preview.mjs'
 
 const local = '127.0.0.1'
@@ -19,6 +22,13 @@ const files = new Map([
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/schema.mjs', ['schema.mjs', 'text/javascript']]
 ])
+const designFiles = new Map([
+  ['/design', ['design.html', 'text/html']],
+  ['/style.css', ['style.css', 'text/css']],
+  ['/design.css', ['design.css', 'text/css']],
+  ['/design-ui.mjs', ['design-ui.mjs', 'text/javascript']],
+  ['/design-schema.mjs', ['design-schema.mjs', 'text/javascript']]
+])
 function message(error) {
   if (error.syscall === 'listen') return '本机端口不可用或无监听权限，请改用聊天方式继续。'
   if (error.code || error instanceof TypeError || error instanceof SyntaxError)
@@ -26,21 +36,30 @@ function message(error) {
   return error.message
 }
 
-async function body(req) {
+async function body(req, limit=32768) {
   let size = 0
   const chunks = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > 32768) throw new Error('提交内容过长')
+    if (size > limit) throw new Error('提交内容过长')
     chunks.push(chunk)
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
 export async function start({ cwd = process.cwd(), idea = '', once = false, saved = () => {},
-    preview = false, adapter } = {}) {
-  const store = preview ? review(cwd,adapter) : projectStore(cwd, idea)
-  const assets = preview ? previewFiles : files
+    preview = false, design = false, adapter } = {}) {
+  let studio
+  const root=fs.realpathSync(cwd), initial=dirId(root)
+  const designs = () => {
+    ensure(fs.realpathSync(cwd)===root && dirId(root)===initial,'工程目录已变化，请重新启动。')
+    return studio ??= designStore(root)
+  }
+  const store = design ? designs() : preview ? review(cwd,adapter) : projectStore(cwd, idea)
+  const assets = new Map(designFiles)
+  if (preview) assets.set('/design?from=preview', assets.get('/design'))
+  if (design) assets.set('/', assets.get('/design'))
+  else for (const [url,file] of preview ? previewFiles : files) assets.set(url,file)
   store.view()
   const key = randomBytes(24).toString('hex')
   let origin, closing = false
@@ -60,10 +79,18 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
         const [name, type] = assets.get(req.url)
         return send(200, fs.readFileSync(new URL(name, import.meta.url)), type)
       }
+      const designRoute = req.url.match(/^\/api\/design(?:\/(save|confirm)|\/image\/([0-9a-f-]{36}))?$/)
       const route = preview && req.url.match(/^\/api\/preview(?:\/(capture|feedback|accept|withdraw)|\/image\/([0-9a-f-]{36}))?$/)
-      if (preview ? !route : req.url !== '/api/intake') return send(404, { error: '未找到此页面' })
+      if (!designRoute && (design || (preview ? !route : req.url !== '/api/intake'))) return send(404, { error: '未找到此页面' })
       if (req.headers.authorization !== 'Bearer ' + key) return send(403, { error: '请使用终端显示的本次完整地址' })
-      if (preview) {
+      if (designRoute) {
+        if (req.method === 'GET' && designRoute[2]) {
+          const {bytes,type} = designs().image(designRoute[2])
+          return send(200,bytes,type)
+        }
+        if (req.method === 'GET' && !designRoute[1]) return send(200,designs().view())
+        if (req.method !== 'POST' || !designRoute[1]) return send(405,{error:'不支持该操作'})
+      } else if (preview) {
         if (route[2] && req.method === 'GET') return send(200,store.image(route[2]),'image/png')
         if (route[1] ? req.method !== 'POST' : req.method !== 'GET' || route[2])
           return send(405, {error:'不支持该操作'})
@@ -72,8 +99,9 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
       if (req.method !== 'POST') return send(405, { error: '不支持该操作' })
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
         return send(403, { error: '仅接受本页提交' })
-      const payload = await body(req)
+      const payload = await body(req, designRoute?.[1]==='save' ? maxTotal*4/3+131072 : 32768)
       if (closing) return send(409, { error: '服务已停止' })
+      if (designRoute) return send(200,designs().submit(designRoute[1],payload))
       if (preview) return send(200,await store.submit(route[1],payload))
       const result = store.save(payload)
       if (once) closing = true
@@ -105,22 +133,23 @@ function openBrowser(url) {
 
 async function cli() {
   const args = process.argv.slice(2)
-  if (args[0] === '--preview') {
+  if (args[0] === '--preview' || args[0] === '--design') {
+    const design = args[0] === '--design'
     if (args.length === 1 || (args.length === 2 && args[1] === '--open')) {
-      const { server, url } = await start({ preview:true })
-      console.log('Peach MiniApp Delivery · 预览与反馈\n' + url)
+      const { server, url } = await start({ design, preview:!design })
+      console.log('Peach MiniApp Delivery · ' + (design?'设计参考':'预览与反馈') + '\n' + url)
       console.log('请核对测试工程后操作。仅限本机，请勿转发地址。按 Ctrl+C 停止。')
       if (args.includes('--open')) openBrowser(url)
       const close = () => { server.close(); server.closeAllConnections() }
       process.once('SIGINT',close)
       process.once('SIGTERM',close)
     } else {
-      console.log(JSON.stringify(await agentAction(process.cwd(),args.slice(1)),null,2))
+      console.log(JSON.stringify(await (design ? designAction : agentAction)(process.cwd(),args.slice(1)),null,2))
     }
     return
   }
   if (args.some(v => !['--open', '--once', '--read', '--idea-stdin'].includes(v)))
-    throw new Error('请在目标项目目录启动，使用 --preview 或初始化选项 --open、--once、--read、--idea-stdin。')
+    throw new Error('请在目标项目目录启动，使用 --design、--preview 或初始化选项 --open、--once、--read、--idea-stdin。')
   if (args.includes('--read')) {
     console.log(JSON.stringify(projectStore(process.cwd()).handoff(), null, 2))
     return

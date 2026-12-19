@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设计参考 · Peach MiniApp Delivery</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/design.css">
+  <script type="module" src="/design-ui.mjs"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 44 44" aria-hidden="true">
+        <path fill="#358366" d="M20 12C20 3 28 1 36 3Q30 13 20 12Z"/>
+        <path fill="#ff9678" d="M22 14C6 5-5 28 20 41C48 34 44 4 22 14Z"/>
+        <path fill="#ee634a" d="M22 14C36 9 35 34 20 41C45 37 48 5 22 14Z"/>
+        <path d="M10 23Q10 18 15 18" stroke="#fff5da" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </svg>
+      Peach MiniApp Delivery
+    </div>
+    <div class="tools"><span class="local"><i></i>仅本机可用</span><button id="help">使用说明</button></div>
+  </div></header>
+  <main>
+    <div class="top">
+      <div><h1>设计参考</h1><p class="muted" id="project"></p></div>
+      <button id="back" hidden>返回预览与反馈 →</button>
+    </div>
+    <div class="tabs" aria-label="设计进度">
+      <button id="edit"><span>1</span> 参考与偏好</button>
+      <button id="review"><span>2</span> 选择方案</button>
+      <button id="locked"><span>3</span> 设计基线</button>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <section id="editor" hidden>
+      <article class="sheet">
+        <div class="row"><h2>想参考哪些设计？</h2><small id="total"></small></div>
+        <p class="muted">可以只写名称或网址，也可以给每张图片单独加说明。</p>
+        <label id="drop">
+          <input id="files" type="file" multiple accept="image/png,image/jpeg" aria-label="选择参考图片">
+          <svg width="58" height="48" viewBox="0 0 58 48" fill="none" aria-hidden="true">
+            <rect x="3" y="10" width="36" height="31" rx="5" fill="#FFDFCB" transform="rotate(-13 3 10)"/>
+            <rect x="11" y="9" width="38" height="31" rx="5" fill="#fff" stroke="#D78764" stroke-width="1.6"/>
+            <path d="M14 34l9-11 7 6 5-4 11 10v2H14z" fill="#93B5A0"/>
+            <circle cx="35" cy="18" r="4" fill="#F9BD7A"/>
+            <circle cx="46" cy="36" r="10" fill="#CE583F"/><path d="M46 31v10M41 36h10" stroke="white" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <strong>选择图片，或拖到这里</strong>
+          <small>PNG / JPEG · 单张 4 MiB 以内 · 共 12 MiB</small>
+        </label>
+        <button id="add" class="light">＋ 添加名称或网址</button>
+        <div id="refs"></div>
+        <p class="muted privacyText">仅使用有权分析的脱敏图片。文件只存本机，网址不会自动打开。请勿提交客户信息、凭据或含密钥的链接。</p>
+      </article>
+      <article class="sheet">
+        <h2>你喜欢什么感觉？</h2>
+        <p class="muted">可多选，没想好的部分可以留空。</p>
+        <fieldset><legend>整体视觉风格</legend><div id="styles" class="pills"></div></fieldset>
+        <fieldset><legend>重点参考哪些细节</legend><div id="focus" class="pills"></div></fieldset>
+        <div id="words"></div>
+      </article>
+      <footer>
+        <small id="tip">没有参考？让助手根据业务提供 2–3 个方向。</small>
+        <button id="skip">跳过参考</button>
+        <button class="primary" id="save">保存偏好 →</button>
+      </footer>
+    </section>
+    <section id="results" class="sheet" hidden></section>
+    <section id="baseline" class="sheet" hidden></section>
+  </main>
+  <dialog id="guide"><h2>如何确认设计</h2>
+    <p>保存参考后，回到原对话，请编程助手读取资料并提交设计建议。本页会显示助手交回的方案，也可以手动刷新。</p>
+    <p>确认后生成带版本号的设计基线。新意见会保留原基线，只有再次核对影响并明确确认才能替换。局部调整可在预览中直接反馈。</p>
+    <p>缺少图片或链接读取能力时可补充文字。参考仅用于分析特征，不直接使用他人的标识和素材。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>

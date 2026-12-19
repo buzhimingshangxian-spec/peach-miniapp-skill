@@ -45,3 +45,6 @@ details button{margin-top:8px}
 #entries{max-height:340px;overflow:auto}
 @media(max-width:850px){#workspace{grid-template-columns:minmax(0,1fr)}.pagehead{margin-bottom:15px}#setup{margin:1em auto}.card,#setup{padding:19px}figure img{max-height:56vh}}
 @media(max-width:540px){#pictures{gap:9px;padding:12px 7px}figure small{font-size:11px}h2{font-size:18px}h1{font-size:23px}.outline{padding:8px}#commentForm small{font-size:11px}}
+
+.pagehead,.pagehead .tools{flex-wrap:wrap}
+.pagehead .tools{gap:10px}

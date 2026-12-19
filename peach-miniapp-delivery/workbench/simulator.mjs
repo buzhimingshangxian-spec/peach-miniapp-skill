@@ -42,7 +42,19 @@ export function dimensions(buffer) {
   assert(width > 0 && height > 0 && width * height <= 32000000, '截图尺寸无效。')
   return {width,height}
 }
-export async function captureSimulator(root, page) {
+export function expectedText(selector,text) {
+  assert(typeof selector==='string' && /^[#.][A-Za-z_][A-Za-z0-9_-]{0,79}$/.test(selector) &&
+    typeof text==='string' && text.trim() && text.length<=200 && !/[\x00-\x1f\x7f]/.test(text),
+    '请提供单个元素的 ID 或类选择器及预期文案。')
+  return {selector,text}
+}
+export function checkText(output,expected) {
+  const data=JSON.parse(output.trim())
+  assert(data.ok===true && data.tool==='automation_element_action' && typeof data.result==='string' &&
+    data.result.trim()===expected.text,'模拟器实际文字与预期不符。请检查代码和编译缓存，确认后重新取图。')
+  return data.result.trim()
+}
+export async function captureSimulator(root, page, expected) {
   const support = capability()
   assert(support.available, support.reason)
   async function call(file, args) {
@@ -79,6 +91,13 @@ export async function captureSimulator(root, page) {
     }
     assert(attempt < 5,'模拟器页面尚未稳定，请重试。')
   }
+  async function verifyText() {
+    const {selector}=expectedText(expected.selector,expected.text)
+    const out=await call(driver,['-c','codex','automation_element_action','--project',root,
+      '--action','text','--selector',selector,'--wait-for-selector',selector])
+    return checkText(out.stdout,expected)
+  }
+  if (expected) await verifyText()
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'peach-sim-'))
   const file = path.join(folder, 'simulator.png')
   try {
@@ -89,8 +108,9 @@ export async function captureSimulator(root, page) {
     const bytes = fs.readFileSync(file)
     const {width,height} = dimensions(bytes)
     assert(width === shot.imageWidth && height === shot.imageHeight, '截图与工具回报的尺寸不符。')
+    const verifiedText=expected ? await verifyText() : null
     const after = await current()
     assert(before.pageId === after.pageId, '截图期间页面发生切换，请重新获取。')
-    return { bytes, width, height, time, pageId:after.pageId, title: String(after.title || page).slice(0,120) }
+    return { bytes, width, height, time, verifiedText, pageId:after.pageId, title: String(after.title || page).slice(0,120) }
   } finally { fs.rmSync(folder, {recursive:true, force:true}) }
 }

@@ -7,7 +7,7 @@ export const ensure = (ok, note = '预览目录、工程或记录不安全，已
   if (!ok) throw new Error(note)
 }
 const ls = p => fs.lstatSync(p, {throwIfNoEntry:false})
-const dirId = p => {
+export const dirId = p => {
   const stat = ls(p)
   ensure(stat?.isDirectory() && fs.realpathSync(p) === p)
   return stat.dev + ':' + stat.ino
@@ -91,7 +91,7 @@ export function project(cwd) {
   return {root,dir,key,check,pages,source,name:path.basename(root)}
 }
 
-function atomic(dir, filename, bytes, replace = false) {
+export function atomic(dir, filename, bytes, replace = false) {
   const identity = dirId(dir)
   const temp = path.join(dir,'.write-'+randomUUID())
   const dest = path.join(dir,filename)

@@ -29,6 +29,8 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
 
 浏览器未打开时，复制终端中的完整本机地址。保存后让助手读取 `.peach-miniapp/state.json` 继续规划。按 Ctrl+C 停止。再次在同一目录启动可编辑已保存的初始化资料。
 
+生成档案后点「设计参考」，或在已初始化的项目或已有小程序根目录运行 `node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --design --open`。可上传多张图、逐张说明取舍，也可以跳过。回到对话让助手分析，无素材时提供 2–3 个方向。确认后生成私有设计基线，后续局部反馈保留其余已认可样式。详见[安装与使用](docs/INSTALL.md)。
+
 已有本地测试小程序可在项目根目录运行 `node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open`。核对工程，获取微信模拟器原图，提交意见后请宿主领取。复测后在工作台对比并确认。详见[预览与反馈用法](docs/INSTALL.md)。当前仅验证了 Mac 微信开发者工具与 Codex 的组合。
 
 已有项目可以从一个很小的改动开始。

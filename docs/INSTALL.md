@@ -28,7 +28,7 @@
 │   ├── budget-example.json
 │   ├── project-notes.md
 │   └── project-state.json
-├── workbench/            (copy all files, including the preview modules)
+├── workbench/            (copy all files, including design and preview modules)
 └── scripts/
     └── budget.py
 ```
@@ -54,7 +54,23 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --read
 
 If necessary, open the full loopback URL printed in the terminal. Keep it private. Press Ctrl+C to stop, or add `--once` to stop after saving. Only the type and name are required. After confirmation, ask the host to read the private state and continue planning. Use `--read` to inspect the summary. Before development, you can reopen the saved form from the same directory. For existing projects or hosts without local tools, continue in chat.
 
-开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/workbench.test.mjs workbench/preview.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
+开发仓库的 [workbench/server.mjs](../workbench/server.mjs) 是相同入口的转发脚本。可在新建空目录中用该脚本的绝对路径启动，不要把技能仓库本身当作目标项目。运行 `node --test workbench/*.test.mjs` 和 `python3 -B tests/test_budget.py -v` 时则在技能仓库根目录执行。
+
+## 设计参考 · Design references
+
+初始化后点「下一步 · 设计参考」，或从预览页点「设计参考」。使用 `--once` 保存后服务会停止，可以在生成过项目档案的目录或已选定的原生小程序工程中单独启动。与预览一样，用终端显示的完整本机地址访问，按 Ctrl+C 停止。不要将会话地址或项目资料提交到仓库。
+
+```sh
+WB=.agents/skills/peach-miniapp-delivery/workbench/server.mjs
+node "$WB" --design --open
+```
+
+1. 最多 6 份参考。每份可提供授权的静态 PNG（非隔行）或 JPEG、名称、网址和各自的借鉴与避开项。单张不超过 4 MiB、2000 万像素和单边 12000 像素，合计不超过 12 MiB。设计稿或录屏请先导出代表画面。原图会保留元数据，请先脱敏。网址只记录，不自动抓取。
+2. 选择风格和关注点，写清喜欢、不喜欢及明确禁止的元素。没有参考时可只填文字，或点「跳过参考」。回到对话请助手按[设计规则](../peach-miniapp-delivery/references/design.md)读取资料、分析和提交方案，无参考给出 2–3 个方向。宿主用 `--design --read` 读取、`--design --template` 生成结构、`--design --propose` 从标准输入收取填好的 JSON。缺少图像或网页能力时说明限制，继续文字沟通。
+3. 回到「选择方案」，核对实际读取结果、未知项和建议。选择并勾选后点击「确认并保存设计基线」。项目同级的 `.<工程名>.peach-design/` 保存图片、design.json 和各版基线。从 `--design --read` 的 `baseline.file` 查看生效文件。旧版和已移除的图片仍留本机，注意私有备份。工作台不会自动唤醒助手。
+4. 让助手先读基线再开发，经授权从测试工程获取真实预览。仅改按钮时要保留其他样式，核对差异与复测图。重新提交偏好会作废未确认方案。替换已确认设计需先说明影响并重新确认。原图关联的基线变化后要重新取图。
+
+Use the optional design screen after intake or from the preview workspace. Add up to six authorized references, or skip them. Ask the host to inspect the actual sources and submit proposals. Choose and explicitly confirm one to create a versioned baseline. Private images and historical versions remain in the project-specific sibling directory `.<project>.peach-design/`, outside the Mini Program package. Check `--design --read` before editing. The local web page does not fetch links or run an agent.
 
 ## 真实预览与反馈 · Simulator review
 

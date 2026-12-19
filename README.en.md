@@ -29,6 +29,8 @@ node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --open
 
 If the browser does not open, copy the full local URL from the terminal. Review and save the form, then ask your agent to read `.peach-miniapp/state.json` and continue planning. Stop with Ctrl+C. Restart in the same directory to edit the saved intake.
 
+After intake, open Design References (设计参考) or run `node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --design --open` in an initialized project or an existing Mini Program. Annotate each reference or skip this step and ask the host for two or three options. Confirm a proposal to save a private versioned design baseline. Later edits should stay within the requested scope. See the [guide](docs/INSTALL.md).
+
 For a trusted local test Mini Program, run `node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open` from the target root. Check the path and page, capture the simulator, submit feedback, then ask the host to claim the task. Compare the two captures before accepting. The [preview workflow](docs/INSTALL.md) has been exercised with Codex and WeChat DevTools on macOS only.
 
 For an existing project, try a small edit.

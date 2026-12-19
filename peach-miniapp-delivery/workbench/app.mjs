@@ -226,7 +226,10 @@ function complete(result) {
   },'light')
   const again = result.once ? element('p','本次服务已停止。再次编辑请在同一目录重新启动工作台。','muted')
     : button('继续编辑',()=>go(0),'light')
-  panel.replaceChildren(card,note,copy,again)
+  const design = result.once
+    ? element('p','准备设计时，可请助手从当前目录用 --design 启动设计参考。','muted')
+    : button('下一步 · 设计参考（可选）',()=>{ location.href='/design'+location.hash },'primary')
+  panel.replaceChildren(card,note,copy,design,again)
   $('steps').querySelectorAll('button').forEach(b=>{ b.disabled = true })
   window.scrollTo(0,0)
 }

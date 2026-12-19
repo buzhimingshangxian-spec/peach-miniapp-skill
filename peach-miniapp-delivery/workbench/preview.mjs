@@ -1,6 +1,7 @@
+import { currentDesign } from './design.mjs'
 import { randomUUID } from 'node:crypto'
 import { project, privateStore, digest, ensure, validId } from './preview-store.mjs'
-import { captureSimulator, capability, dimensions } from './simulator.mjs'
+import { captureSimulator, capability, dimensions, expectedText } from './simulator.mjs'
 
 const time = () => new Date().toISOString()
 const last = a => a.at(-1)
@@ -20,13 +21,24 @@ function exact(body, keys) {
 export function review(cwd, adapter = {capture:captureSimulator,capability}) {
   const target = project(cwd)
   const store = privateStore(target)
+  const design = () => currentDesign(target.root)
+  function stamp(record) {
+    return record ? {version:record.version,sha256:record.sha256} : null
+  }
+  function checkDesign(shot) {
+    const record=design()
+    ensure((shot.design?.sha256??null)===(record?.sha256??null),
+      '设计基线已变化，请核对范围并重新取图。')
+    return record
+  }
   function view() {
     const state = store.state()
     const support = adapter.capability()
-    return { name:target.name, root:target.root, project:target.key, pages:target.pages(),
+    return { design:stamp(design()), name:target.name, root:target.root, project:target.key, pages:target.pages(),
       revision:state.revision, captures:state.captures, tasks:state.tasks, support, index:store.index }
   }
   function unchanged(shot) {
+    checkDesign(shot)
     const source = target.source()
     ensure(shot.source === source.hash,'源码已变化，请保留修改并重新获取截图。')
     return source
@@ -48,7 +60,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
       const task = active(state,id)
       Object.assign(task, {status:'in_progress',claimedAt:time()})
       state.baseline = source.files
-      return {root:target.root,record:store.index,task,shot}
+      return {root:target.root,record:store.index,task,shot,design:checkDesign(shot)}
     })
   }
   function checkClaim(id) {
@@ -58,7 +70,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
     const shot = selected(state,task)
     store.image(shot.id)
     unchanged(shot)
-    return {root:target.root, task, source:shot.source}
+    return {root:target.root, task, source:shot.source,design:checkDesign(shot)}
   }
   function suspend(id) {
     const state = store.state()
@@ -67,29 +79,44 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
       status:'blocked',reason:'助手已暂停处理，请核对改动范围后再继续。',failedAt:time()
     }))
   }
-  async function collect(page, revision, source, taskId = null, changed = []) {
+  async function collect(page, revision, source, taskId = null, changed = [], expected) {
     ensure(target.pages().includes(page),'只能选择本项目已注册的页面。')
-    const result = await adapter.capture(target.root,page)
+    const approved=stamp(taskId ? checkDesign(latest(store.state())) : design())
+    const result = await adapter.capture(target.root,page,expected)
+    if(expected) ensure(result.verifiedText===expected.text,'未核对模拟器文案。')
     const {width,height} = dimensions(result.bytes)
     ensure(result.width === width && result.height === height && result.bytes.length <= 16_000_000)
     ensure(source.hash === target.source().hash,'取图时源码发生变化，请重新核对。')
     return store.write(revision, data => {
-      const capture = {id:randomUUID(),number:data.captures.length+1,source:source.hash,page,
+      checkDesign({design:approved})
+      const capture = {design:approved,id:randomUUID(),number:data.captures.length+1,source:source.hash,page,
         title:result.title,time:result.time,width,height,sha256:digest(result.bytes),
         pageId:result.pageId,provider:'wechatide/simulator_screenshot'}
+      if(expected) capture.verifiedText=expected
       store.saveImage(capture.id,result.bytes)
       data.captures.push(capture)
       if (taskId) {
-        Object.assign(active(data,taskId),{status:'awaiting_human_review',resultId:capture.id,
+        const task=active(data,taskId)
+        if(task.resultId) (task.supersededResults??=[]).push(task.resultId)
+        Object.assign(task,{status:'awaiting_human_review',resultId:capture.id,
           changed,retestedAt:time(),reason:null})
         delete data.baseline
       }
       return capture
     })
   }
-  async function retest(id, allowed) {
+  async function retest(id, allowed, expected) {
     const state = store.state()
     const task = active(state,id)
+    // A stale rendering can have a fresh page ID. Recheck the exact same
+    // unapproved build only. Keep the original capture in the audit trail.
+    if(expected && task.status==='awaiting_human_review'){
+      const previous=latest(state)
+      ensure(previous.id===task.resultId && task.changed.length===allowed.length &&
+        task.changed.every(p=>allowed.includes(p)), '请核对上次复测的范围。')
+      store.image(previous.id)
+      return collect(previous.page,state.revision,unchanged(previous),id,task.changed,expected)
+    }
     ensure(['in_progress','blocked'].includes(task.status),'请先领取任务。')
     const before = selected(state,task)
     store.image(before.id)
@@ -101,7 +128,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
     ensure(changed.length > 0 && allowed.length === changed.length && changed.every(p=>allowed.includes(p)),
       '改动与指定的文件范围不符，请核对领取后的全部差异。')
     try {
-      return await collect(before.page,state.revision,source,id,changed)
+      return await collect(before.page,state.revision,source,id,changed,expected)
     } catch (err) {
       store.write(state.revision, data=>Object.assign(active(data,id),{
         status:'blocked',reason:'复测未通过。请助手核对源码、工具和页面后重试。',failedAt:time()}))
@@ -164,6 +191,9 @@ export async function agentAction(cwd, args) {
   if (args.length === 2 && args[0] === '--claim') return service.claim(args[1])
   if (args.length === 2 && args[0] === '--check') return service.checkClaim(args[1])
   if (args.length === 2 && args[0] === '--suspend') return service.suspend(args[1])
+  if (args.length >= 7 && args[0] === '--retest' && args[2] === '--expect-text' && args[5] === '--changed') {
+    return service.retest(args[1],args.slice(6),expectedText(args[3],args[4]))
+  }
   if (args.length >= 4 && args[0] === '--retest' && args[2] === '--changed') {
     return service.retest(args[1],args.slice(3))
   }

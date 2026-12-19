@@ -97,13 +97,18 @@ async function render(next) {
     const captures=paired ? [next.captures.find(c=>c.id===task.captureId),latest] : [latest]
     await pictures(captures)
     $('title').textContent=latest.title || latest.page
-    $('route').textContent=latest.page+'　·　'+latest.width+' × '+latest.height
+    $('route').textContent=latest.page+'　·　'+latest.width+' × '+latest.height+
+      (latest.design?'　·　基线 v'+latest.design.version:'')+
+      (latest.verifiedText?'　·　已核对文案「'+latest.verifiedText.text+'」':'')
   }
   if(data && data.captures.at(-1)?.id!==latest?.id && $('comment').value){
     message('notice','截图已经更新，已保留草稿。请根据新版本核对后再提交。')
   }
   data=next
   $('project').textContent=next.name+'　·　'+(next.support.available?'本地小程序工程':'真预览不可用')
+  $('design').textContent=next.design ? '设计基线 · 第 '+next.design.version+' 版' : '设计参考'
+  if(latest && (latest.design?.sha256??null)!==(next.design?.sha256??null))
+    message('notice','设计基线已变化。请核对原任务与源码，必要时撤回旧反馈后重新取图。')
   $('target').textContent=next.root
   $('page').replaceChildren(...next.pages.map(p=>new Option(p,p)))
   if(latest && next.pages.includes(latest.page)) $('page').value=latest.page
@@ -142,7 +147,7 @@ async function refresh(force=false) {
   polling=true
   try {
     const result=await api()
-    if(!busy && (force || data?.revision!==result.revision || data?.support.available!==result.support.available)) {
+    if(!busy && (force || data?.revision!==result.revision || data?.design?.sha256!==result.design?.sha256 || data?.support.available!==result.support.available)) {
       message('failure')
       await render(result)
     }
@@ -193,6 +198,10 @@ $('withdraw').onclick=()=>{
 $('copy').onclick=async()=>{
   try {await navigator.clipboard.writeText($('instructions').textContent);$('copy').textContent='已复制'}
   catch { $('copy').textContent='请手动复制上方内容' }
+}
+$('design').onclick=()=>{
+  if(!busy && (!$('comment').value.trim() || confirm('离开会丢失未提交的意见，继续查看设计参考？')))
+    location.href='/design?from=preview'+location.hash
 }
 $('help').onclick=()=>$('guide').showModal()
 $('ok').onclick=()=>$('guide').close()
