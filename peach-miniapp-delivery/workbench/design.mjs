@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { atomic, digest, dirId, ensure, project, readFile, validId } from './preview-store.mjs'
+import { atomic, digest, dirId, ensure, project, privateStore, readFile, validId } from './preview-store.mjs'
+import { conflicts } from './design-rules.mjs'
 import { decodeImage } from './design-image.mjs'
 import { styles, aspects, labels, preferences, refFields, maxRefs, maxImage, maxTotal } from './design-schema.mjs'
 
@@ -27,17 +28,22 @@ function imageName(ref) {
   ensure(validId(ref.id) && ['image/png','image/jpeg'].includes(ref.image?.type))
   return ref.id+(ref.image.type==='image/png'?'.png':'.jpg')
 }
-function brief(input,prior,uploads) {
+function brief(input,prior,uploads,drafting=false) {
+  const entry=(value,max)=>{const clean=text(value,max);return drafting?value:clean}
   exact(input,[...Object.keys(preferences),'references','skip'])
   const prefs={styles:list(input.styles,styles),focus:list(input.focus,aspects)}
-  for(const key of ['likes','dislikes','avoid','notes']) prefs[key]=text(input[key])
+  for(const key of ['likes','dislikes','avoid','notes']) prefs[key]=entry(input[key])
   ensure(Array.isArray(input.references) && input.references.length<=maxRefs,invalid)
   let total=0
   const seen=new Set()
   const references=input.references.map(item=>{
     exact(item,[...Object.keys(refFields),'id','file'])
-    const ref={name:text(item.name,120),url:text(item.url,1000),likes:text(item.likes),dislikes:text(item.dislikes)}
-    if(ref.url){
+    const ref={name:entry(item.name,120),url:entry(item.url,1000),likes:entry(item.likes),dislikes:entry(item.dislikes)}
+    if(drafting && URL.canParse(ref.url)){
+      const parsed=new URL(ref.url)
+      ensure(!parsed.username && !parsed.password,'网址请勿包含账号密码。')
+    }
+    if(ref.url && !drafting){
       const url=URL.canParse(ref.url) && new URL(ref.url)
       ensure(/^https?:\/\/[^\s\\]+$/i.test(ref.url) && url && !url.username && !url.password,
         '仅记录不含账号密码的 http 或 https 网址。')
@@ -58,9 +64,10 @@ function brief(input,prior,uploads) {
     seen.add(ref.id)
     total+=ref.image?.size||0
     ensure(total<=maxTotal,'图片合计不能超过 12 MiB。')
-    ensure(ref.name || ref.url || ref.image,'请填写参考名称、网址，或移除空白参考。')
+    ensure(drafting || ref.name || ref.url || ref.image,'请填写参考名称、网址，或移除空白参考。')
     return ref
   })
+  if(drafting) return {id:randomUUID(),savedAt:now(),values:prefs,references}
   const filled=Object.keys(prefs).filter(k=>prefs[k].length)
   ensure(typeof input.skip==='boolean' && input.skip===!(filled.length||references.length),
     '没有资料时请选「跳过参考」，已有内容请用「保存偏好」。')
@@ -71,9 +78,11 @@ function brief(input,prior,uploads) {
 function sources(input) {
   return input.references.flatMap(r=>['image','url'].filter(k=>r[k]).map(kind=>({ref:r.id,kind})))
 }
-function validateProposal(data,p) {
-  exact(p,['workspace','revision','summary','observations','unknown','directions','impact'])
+function validateProposal(data,p,requirements,attach) {
+  ensure(p?.requirements,'提案缺少需求版本，请使用当前工程的 --design --template 重新生成。')
+  exact(p,['workspace','revision','requirements','summary','observations','unknown','directions','impact'])
   ensure(data.input && p.workspace===data.workspace && p.revision===data.revision,changed)
+  ensure(p.requirements===requirements,'项目需求已变化，请重新读取需求和方案模板。')
   const evidence=sources(data.input)
   ensure(Array.isArray(p.observations) && p.observations.length===evidence.length,invalid)
   const observations=p.observations.map((obs,i)=>{
@@ -86,17 +95,18 @@ function validateProposal(data,p) {
   ensure(Array.isArray(p.directions) && p.directions.length>=min && p.directions.length<=3,
     '请根据业务给出完整方案，无参考时须有 2–3 个不同方向。')
   const directions=p.directions.map(d=>{
-    exact(d,['name','reason','spec'])
+    exact(d,['name','reason','spec',...(Object.hasOwn(d,'captureId')?['captureId']:[])])
     exact(d.spec,Object.keys(labels))
     const spec=Object.fromEntries(Object.keys(labels).map(k=>[k,text(d.spec[k],600,k!=='avoid')]))
-    return {name:text(d.name,80,true),reason:text(d.reason,600,true),spec}
+    return {name:text(d.name,80,true),reason:text(d.reason,600,true),spec,
+      ...(d.captureId!=null?{preview:attach(d.captureId)}:{})}
   })
   for(const fn of [d=>d.name,d=>JSON.stringify(d.spec)])
     ensure(new Set(directions.map(fn)).size===directions.length,'设计方向必须有区别。')
   ensure(Array.isArray(p.unknown) && p.unknown.length<=20,invalid)
   const impact=text(p.impact,1000)
   ensure(!data.approved || impact,'更新基线前必须说明变动、影响页面和组件。')
-  return {id:randomUUID(),status:'proposed',source:'agent',createdAt:now(),observations,
+  return {id:randomUUID(),workspace:data.workspace,requirements,status:'proposed',source:'agent',createdAt:now(),observations,
     summary:text(p.summary,1500,true),unknown:p.unknown.map(s=>text(s,400,true)),directions,impact}
 }
 
@@ -124,6 +134,27 @@ export function designStore(cwd) {
         state.intake.source==='peach-workbench','无法核对当前工程的初始化记录。')
     }
   }
+  // Stable across timestamp, budget and stage updates, including creation of the app after intake.
+  function requirements(){
+    check()
+    if(exists(path.dirname(intake))) dirId(path.dirname(intake))
+    if(!exists(intake)) return digest(JSON.stringify([workspace,target?.key,'no-intake']))
+    const state=JSON.parse(readFile(intake,65536))
+    const form=state.intake
+    ensure(!form || form.workspace===workspace,'项目档案与工作区不一致。')
+    const keys=['project_name','project_kind','summary','entity','features','roles','payment','detail','extra']
+    const values=keys.map(k=>[k,state[k]??null,form?.fields?.[k]?.status??null,form?.fields?.[k]?.value??null])
+    return digest(JSON.stringify([workspace,values]))
+  }
+  function attach(id){
+    ensure(target && validId(id),'只能引用本工程的真实预览编号。')
+    const store=privateStore(target)
+    const shot=store.state().captures.find(item=>item.id===id)
+    ensure(shot && shot.source===target.source().hash && shot.provider==='wechatide/simulator_screenshot',
+      '方案截图已过期或不属于当前工程，请重新取图。')
+    store.image(id)
+    return {id,sha256:shot.sha256,source:shot.source,page:shot.page,scene:shot.scene||'default',time:shot.time}
+  }
   function inspect(create=false) {
     check()
     if(!exists(dir)){
@@ -142,7 +173,7 @@ export function designStore(cwd) {
     if(!inspect() || !exists(index)) return {schemaVersion:1,workspace,revision:0,input:null,proposal:null,approved:null}
     const data=JSON.parse(readFile(index))
     ensure(data.schemaVersion===1 && data.workspace===workspace && Number.isSafeInteger(data.revision) &&
-      data.revision>0 && (!data.project || data.project===target?.key),changed)
+      (data.revision>0 || data.revision===0 && !data.input) && (!data.project || data.project===target?.key),changed)
     return data
   }
   function baseline(data=state()) {
@@ -157,12 +188,25 @@ export function designStore(cwd) {
     return {...record,file,sha256}
   }
   function view() {
-    const data=state()
-    return {root,index,...data,baseline:baseline(data)}
+    const data=state(), p=data.proposal, b=baseline(data), version=requirements()
+    const stale=!!p && (p.workspace!==workspace || p.requirements!==version)
+    const baselineStale=!!b?.requirements && b.requirements!==version
+    const source=p?.directions.some(d=>d.preview) && target ? target.source().hash : null
+    const checks=p?.directions.map(d=>{
+      const problems=conflicts(data.input,d)
+      if(d.preview && d.preview.source!==source) problems.push('截图对应的源码已变化，请重新取图并更新方案。')
+      return problems
+    })||[]
+    return {root,index,...data,requirements:version,stale,checks,baselineStale,baseline:b}
+  }
+  function preview(id){
+    ensure(target && validId(id) && state().proposal?.directions.some(d=>d.preview?.id===id))
+    return privateStore(target).image(id)
   }
   function image(id) {
     ensure(validId(id))
-    const ref=state().input?.references.find(r=>r.id===id)
+    const data=state()
+    const ref=[...(data.input?.references||[]),...(data.draft?.references||[])].find(r=>r.id===id)
     ensure(ref?.image,'当前项目没有该参考图。')
     const file=path.join(dir,imageName(ref))
     const bytes=readFile(file,maxImage)
@@ -172,7 +216,7 @@ export function designStore(cwd) {
   function verifyImages(input) {
     for(const r of input.references) if(r.image) image(r.id)
   }
-  function write(revision,change) {
+  function write(revision,change,drafting=false) {
     ensure(state().revision===revision,changed)
     inspect(true)
     const fd=fs.openSync(lock,'wx',0o600)
@@ -183,8 +227,10 @@ export function designStore(cwd) {
       const data=state()
       ensure(data.revision===revision,changed)
       const old=baseline(data)
+      const pending=data.draft?.references||[]
+      const before=requirements()
       change(data,uploads,old)
-      data.revision++
+      if(!drafting) data.revision++
       data.project=target?.key || null
       const raw=JSON.stringify(data,null,2)+'\n'
       ensure(Buffer.byteLength(raw)<=2_000_000,invalid)
@@ -196,8 +242,15 @@ export function designStore(cwd) {
       }
       check()
       ensure(dirId(dir)===known)
-      atomic(dir,'design.json',raw,revision!==0)
+      ensure(before===requirements(),'项目需求已变化，请刷新后再试。')
+      atomic(dir,'design.json',raw,!!exists(index))
       committed=true
+      // Only unreferenced draft-only images can be removed. Baseline images are immutable.
+      for(const ref of pending){
+        if(!ref.temporary || !ref.image || [data.draft,data.input].some(x=>x?.references.some(r=>r.id===ref.id))) continue
+        const file=path.join(dir,imageName(ref))
+        if(dirId(dir)===known && exists(file)?.isFile()) fs.unlinkSync(file)
+      }
     } finally {
       fs.closeSync(fd)
       if(dirId(dir)===known){
@@ -208,15 +261,26 @@ export function designStore(cwd) {
     return view()
   }
   function submit(action,payload) {
-    if(action==='save'){
-      exact(payload,['workspace','revision','input'])
+    if(['save','draft','discard'].includes(action)){
+      const drafting=action!=='save'
+      exact(payload,['workspace','revision',...(action==='discard'?[]:['input']),
+        ...(drafting||Object.hasOwn(payload,'draftId')?['draftId']:[])])
       ensure(payload.workspace===workspace,changed)
       return write(payload.revision,(data,uploads)=>{
-        const input=brief(payload.input,data.input,uploads)
-        for(const ref of input.references) if(ref.image && !uploads.some(([name])=>name===imageName(ref))) image(ref.id)
+        ensure((payload.draftId??null)===(data.draft?.id??null),'草稿已变化，请先重新载入，避免覆盖其他窗口的修改。')
+        if(action==='discard'){delete data.draft;return}
+        const saved=data.input?.references||[]
+        const prior={references:[...saved,...(data.draft?.references||[])]}
+        const input=brief(payload.input,prior,uploads,drafting)
+        for(const ref of input.references){
+          if(ref.image && !uploads.some(([name])=>name===imageName(ref))) image(ref.id)
+          if(drafting && !saved.some(s=>s.id===ref.id)) ref.temporary=true
+        }
+        if(drafting){data.draft=input;return}
+        delete data.draft
         data.input=input
         data.proposal=null
-      })
+      },drafting)
     }
     ensure(action==='confirm')
     exact(payload,['workspace','revision','proposalId','choice','confirm','replace'])
@@ -225,11 +289,17 @@ export function designStore(cwd) {
       const p=data.proposal
       ensure(p && p.id===payload.proposalId && p.status==='proposed' &&
         Number.isInteger(payload.choice) && p.directions[payload.choice],changed)
+      ensure(!data.draft,'有未提交的偏好草稿，请先保存或放弃草稿。')
+      ensure(p.workspace===workspace && p.requirements===requirements(),'方案已过期，请按当前项目需求重新生成。')
+      const chosen=p.directions[payload.choice]
+      const problems=conflicts(data.input,chosen)
+      ensure(!problems.length,'方案与禁止项冲突。'+problems.join(' '))
+      if(chosen.preview) ensure(attach(chosen.preview.id).sha256===chosen.preview.sha256,'预览已变化。')
       ensure(payload.replace===!!old && (!old || p.impact),'须确认影响范围后才能替换现有基线。')
       verifyImages(data.input)
       const version=(old?.version||0)+1, id=randomUUID()
-      const chosen=p.directions[payload.choice]
       const record={schemaVersion:1,workspace,id,version,status:'confirmed',source:'user',
+        requirements:p.requirements,preview:chosen.preview||null,
         confirmedAt:now(),previous:data.approved,proposalId:p.id,preferences:data.input,
         analysis:{source:'agent',summary:p.summary,observations:p.observations,unknown:p.unknown},
         name:chosen.name,reason:chosen.reason,spec:chosen.spec,impact:p.impact}
@@ -243,22 +313,29 @@ export function designStore(cwd) {
     const {input,revision}=state()
     ensure(input,'请先保存偏好或跳过参考。')
     const spec=Object.fromEntries(Object.keys(labels).map(k=>[k,'']))
-    return {workspace,revision,summary:'',observations:sources(input).map(s=>({...s,status:'',detail:''})),
+    return {workspace,revision,requirements:requirements(),summary:'',observations:sources(input).map(s=>({...s,status:'',detail:''})),
       unknown:[],directions:Array.from({length:input.references.length?1:2},()=>({name:'',reason:'',spec:{...spec}})),impact:''}
   }
   function propose(input) {
     return write(input?.revision,data=>{
       ensure(data.input,'请先提交参考。')
       verifyImages(data.input)
-      data.proposal=validateProposal(data,input)
+      data.proposal=validateProposal(data,input,requirements(),attach)
     })
   }
   function handoff() {
     const data=view()
+    if(data.baselineStale){data.historicalBaseline=data.baseline;data.baseline=null}
+    data.hasDraft=!!data.draft
+    delete data.draft
     for(const ref of data.input?.references||[]) if(ref.image) ref.image.file=image(ref.id).file
     return data
   }
-  return {view,submit,image,handoff,template,propose,baseline}
+  function activeBaseline(){
+    const b=baseline()
+    return b?.requirements && b.requirements!==requirements() ? null : b
+  }
+  return {view,submit,image,preview,handoff,template,propose,baseline:activeBaseline}
 }
 
 // Preview without a design record remains fully backwards compatible.

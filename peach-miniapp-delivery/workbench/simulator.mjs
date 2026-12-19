@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { regions,checkScene } from './preview-scenes.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
@@ -54,7 +55,7 @@ export function checkText(output,expected) {
     data.result.trim()===expected.text,'模拟器实际文字与预期不符。请检查代码和编译缓存，确认后重新取图。')
   return data.result.trim()
 }
-export async function captureSimulator(root, page, expected) {
+export async function captureSimulator(root, page, expected, scene) {
   const support = capability()
   assert(support.available, support.reason)
   async function call(file, args) {
@@ -91,26 +92,57 @@ export async function captureSimulator(root, page, expected) {
     }
     assert(attempt < 5,'模拟器页面尚未稳定，请重试。')
   }
-  async function verifyText() {
+  async function verifyText(expected) {
     const {selector}=expectedText(expected.selector,expected.text)
     const out=await call(driver,['-c','codex','automation_element_action','--project',root,
       '--action','text','--selector',selector,'--wait-for-selector',selector])
     return checkText(out.stdout,expected)
   }
-  if (expected) await verifyText()
+  const named=scene && scene.id!=='default'
+  async function verify(){
+    if(named){
+      const {data}=await tool('automation_page_action','--action','getData')
+      checkScene(data,scene,before.pageId)
+      await verifyText(scene)
+      await verifyText({selector:'#confirm',text:scene.button})
+    }
+    return expected ? verifyText(expected) : null
+  }
   const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'peach-sim-'))
-  const file = path.join(folder, 'simulator.png')
-  try {
-    const shot = await tool('simulator_screenshot','--wait','1','--optimize','false','--path',file)
+  async function take(name,selector){
+    const file=path.join(folder,name+'.png')
+    const shot = await tool('simulator_screenshot','--wait','1','--optimize','false','--path',file,
+      ...(selector?['--wait-for-selector',selector]:[]))
     const time = new Date().toISOString()
     const stat = fs.lstatSync(file)
     assert(shot.path === file && stat.isFile() && stat.nlink === 1 && stat.size <= 16000000, '无法核对模拟器输出。')
     const bytes = fs.readFileSync(file)
     const {width,height} = dimensions(bytes)
     assert(width === shot.imageWidth && height === shot.imageHeight, '截图与工具回报的尺寸不符。')
-    const verifiedText=expected ? await verifyText() : null
+    return {bytes,width,height,time}
+  }
+  try {
+    let initial
+    if(named){
+      const {data}=await tool('automation_page_action','--action','getData')
+      assert(data?.__webviewId__===before.pageId && data.dayIndex===0 && data.empty===false && !data.selection,
+        '没有回到示例初始日期，无法安全重放。请重新编译。')
+      if(scene.id==='full'){
+        initial=regions((await take('initial','#slot-0')).bytes)
+        await tool('automation_element_action','--selector','#day-2','--action','tap','--wait-for-selector','#day-2')
+      }
+    }
+    await verify()
+    const frame=await take('simulator',scene?.selector)
+    const verifiedText=await verify()
     const after = await current()
     assert(before.pageId === after.pageId, '截图期间页面发生切换，请重新获取。')
-    return { bytes, width, height, time, verifiedText, pageId:after.pageId, title: String(after.title || page).slice(0,120) }
+    const result={...frame,verifiedText,pageId:after.pageId,title:String(after.title || page).slice(0,120)}
+    if(named){
+      const proof=regions(frame.bytes)
+      assert(proof.calendar!==initial?.calendar,'满约画面与初始画面相同，请核对编译结果。')
+      result.verifiedScene={...scene,...proof}
+    }
+    return result
   } finally { fs.rmSync(folder, {recursive:true, force:true}) }
 }

@@ -194,3 +194,57 @@ test('无工具时不虚构截图，初始化模式仍然可用',async t=>{
   t.after(()=>{server.closeAllConnections();server.close()})
   assert.match(await (await fetch(url)).text(),/项目初始化/)
 })
+
+test('只重放已知示例的指定状态，拒绝未知状态、错误日期、未核对及未变化的截图',async t=>{
+  const {regions,checkScene}=await import('../peach-miniapp-delivery/workbench/preview-scenes.mjs')
+  const {deflateSync,crc32}=await import('node:zlib')
+  // Tiny synthetic RGB images exercise pixel comparison only.
+  const word=i=>{const b=Buffer.alloc(4);b.writeUInt32BE(i);return b}
+  const chunk=(name,body)=>{
+    const b=Buffer.concat([Buffer.from(name),body])
+    return Buffer.concat([word(body.length),b,word(crc32(b))])
+  }
+  function rgb(n,clock=0){
+    const pixels=Buffer.alloc(40)
+    pixels[1]=clock
+    pixels[13]=n
+    return Buffer.concat([pixel.subarray(0,8),chunk('IHDR',Buffer.concat([word(1),word(10),Buffer.from([8,2,0,0,0])])),
+      chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))])
+  }
+  const {cwd,adapter,input,service}=fixture(t)
+  const route='pages/index/index'
+  fs.mkdirSync(path.join(cwd,'pages/index'))
+  fs.writeFileSync(path.join(cwd,'app.json'),JSON.stringify({pages:[page,route]}))
+  const name=route+'.wxml'
+  const file=path.join(cwd,name)
+  fs.writeFileSync(file,'仅供本地体验 · 不会产生真实预约 <button id="day-{{index}}" bindtap="chooseDay"/><button id="slot-{{index}}"/><view id="empty">已约满</view><button id="confirm"><text wx:else>请选择</text></button>')
+  assert.deepEqual(service.view().scenes[route].map(s=>s.id),['normal','full'])
+  await assert.rejects(service.submit('capture',{...input,scene:'full'}),/状态/)
+  await assert.rejects(service.submit('capture',{...input,page:route,scene:'click'}),/状态/)
+  const capture={...input,page:route,scene:'full'}
+  adapter.capture=async()=>({bytes:pixel,width:1,height:1,pageId:12})
+  await assert.rejects(service.submit('capture',capture),/未核对/)
+  const calls=[]
+  let bytes=rgb(8)
+  adapter.capture=async(root,page,expected,scene)=>{
+    calls.push(scene.id)
+    const data={dayIndex:2,days:[{},{},{day:14}],empty:true,times:[{full:true}],selection:'',confirmed:false,__webviewId__:12}
+    checkScene(data,scene,12)
+    assert.throws(()=>checkScene({...data,dayIndex:0},scene,12))
+    assert.throws(()=>checkScene(data,scene,11))
+    return {bytes,width:1,height:10,pageId:12,verifiedScene:{...scene,...regions(bytes)}}
+  }
+  const shot=await service.submit('capture',capture)
+  const task=await service.submit('feedback',{revision:1,captureId:shot.id,comment:'调整满约按钮'})
+  assert.equal(service.claim(task.id).task.scene,'full')
+  fs.appendFileSync(file,'<!-- changed -->')
+  bytes=rgb(8,127)
+  await assert.rejects(service.retest(task.id,[name]),/画面没有变化/)
+  assert.equal(service.view().captures.length,1)
+  bytes=rgb(22)
+  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('请选择','请选择其他日期'))
+  await assert.rejects(service.retest(task.id,[name]),/按钮文案与画面变化不一致/)
+  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('请选择其他日期','请选择'))
+  assert.equal((await service.retest(task.id,[name])).scene,'full')
+  assert.deepEqual(calls,['full','full','full','full'])
+})

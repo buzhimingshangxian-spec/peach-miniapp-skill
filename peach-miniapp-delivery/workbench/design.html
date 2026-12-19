@@ -31,6 +31,7 @@
       <button id="review"><span>2</span> 选择方案</button>
       <button id="locked"><span>3</span> 设计基线</button>
     </div>
+    <div id="pending" class="draft" hidden><span id="draftStatus" role="status"></span><button id="resume">继续编辑</button><button id="discard">放弃草稿</button></div>
     <p id="error" role="alert" hidden></p>
     <section id="editor" hidden>
       <article class="sheet">
@@ -68,9 +69,10 @@
     <section id="results" class="sheet" hidden></section>
     <section id="baseline" class="sheet" hidden></section>
   </main>
+  <dialog id="zoom"><button id="closeZoom" class="light">关闭原图 ×</button><img id="zoomImage" alt="方案模拟器截图原图"></dialog>
   <dialog id="guide"><h2>如何确认设计</h2>
     <p>保存参考后，回到原对话，请编程助手读取资料并提交设计建议。本页会显示助手交回的方案，也可以手动刷新。</p>
-    <p>确认后生成带版本号的设计基线。新意见会保留原基线，只有再次核对影响并明确确认才能替换。局部调整可在预览中直接反馈。</p>
+    <p>编辑内容会自动保存在本项目的私有草稿里。先查看每个方案的示意图或模拟器截图，核对禁止项。确认后生成带版本号的设计基线。新意见会保留原基线，只有再次核对影响并明确确认才能替换。局部调整可在预览中直接反馈。</p>
     <p>缺少图片或链接读取能力时可补充文字。参考仅用于分析特征，不直接使用他人的标识和素材。</p>
     <form method="dialog"><button class="primary">知道了</button></form>
   </dialog>

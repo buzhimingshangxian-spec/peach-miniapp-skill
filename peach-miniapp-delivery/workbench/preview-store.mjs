@@ -88,7 +88,7 @@ export function project(cwd) {
   // With ./ as the package root, keep private data outside the mini program.
   const dir = app === root ? path.join(path.dirname(root),'.'+path.basename(root)+'.peach-preview')
     : path.join(root,'.peach-miniapp','preview')
-  return {root,dir,key,check,pages,source,name:path.basename(root)}
+  return {root,app,dir,key,check,pages,source,name:path.basename(root)}
 }
 
 export function atomic(dir, filename, bytes, replace = false) {

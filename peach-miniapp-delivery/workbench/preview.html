@@ -35,7 +35,9 @@
       <p class="muted">请确认这是可在本机运行的测试工程。获取截图会打开微信开发者工具，并重新编译所选页面。</p>
       <label for="target">当前工程</label><div class="note" id="target"></div>
       <label for="page">预览页面</label><select id="page"></select>
-      <div class="checks"><input type="checkbox" id="consent"><label for="consent">我已核对工程和页面，确认可安全运行，无生产或计费操作。</label></div>
+      <label for="scene">页面状态</label><select id="scene"></select>
+      <small id="sceneHelp"></small>
+      <div class="checks"><input type="checkbox" id="consent"><label for="consent">我已核对工程、页面和状态，确认可安全运行，无生产或计费操作。</label></div>
       <button class="primary" id="capture" disabled>确认工程并获取截图</button>
       <p class="tip">如需更换工程，请在另一个测试工程根目录重新启动预览。</p>
     </section>

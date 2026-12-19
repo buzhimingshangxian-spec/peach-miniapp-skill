@@ -26,6 +26,7 @@ const designFiles = new Map([
   ['/design', ['design.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/design.css', ['design.css', 'text/css']],
+  ['/design-visual.mjs', ['design-visual.mjs', 'text/javascript']],
   ['/design-ui.mjs', ['design-ui.mjs', 'text/javascript']],
   ['/design-schema.mjs', ['design-schema.mjs', 'text/javascript']]
 ])
@@ -79,13 +80,14 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
         const [name, type] = assets.get(req.url)
         return send(200, fs.readFileSync(new URL(name, import.meta.url)), type)
       }
-      const designRoute = req.url.match(/^\/api\/design(?:\/(save|confirm)|\/image\/([0-9a-f-]{36}))?$/)
+      const designRoute = req.url.match(/^\/api\/design(?:\/(save|confirm|draft|discard)|\/(image|preview)\/([0-9a-f-]{36}))?$/)
       const route = preview && req.url.match(/^\/api\/preview(?:\/(capture|feedback|accept|withdraw)|\/image\/([0-9a-f-]{36}))?$/)
       if (!designRoute && (design || (preview ? !route : req.url !== '/api/intake'))) return send(404, { error: '未找到此页面' })
       if (req.headers.authorization !== 'Bearer ' + key) return send(403, { error: '请使用终端显示的本次完整地址' })
       if (designRoute) {
         if (req.method === 'GET' && designRoute[2]) {
-          const {bytes,type} = designs().image(designRoute[2])
+          if(designRoute[2]==='preview') return send(200,designs().preview(designRoute[3]),'image/png')
+          const {bytes,type} = designs().image(designRoute[3])
           return send(200,bytes,type)
         }
         if (req.method === 'GET' && !designRoute[1]) return send(200,designs().view())
@@ -99,7 +101,7 @@ export async function start({ cwd = process.cwd(), idea = '', once = false, save
       if (req.method !== 'POST') return send(405, { error: '不支持该操作' })
       if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json')
         return send(403, { error: '仅接受本页提交' })
-      const payload = await body(req, designRoute?.[1]==='save' ? maxTotal*4/3+131072 : 32768)
+      const payload = await body(req, ['save','draft'].includes(designRoute?.[1]) ? maxTotal*4/3+131072 : 32768)
       if (closing) return send(409, { error: '服务已停止' })
       if (designRoute) return send(200,designs().submit(designRoute[1],payload))
       if (preview) return send(200,await store.submit(route[1],payload))

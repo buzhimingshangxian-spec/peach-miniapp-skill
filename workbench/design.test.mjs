@@ -193,13 +193,19 @@ test('HTTP 接口限定本机、令牌、来源和固定资源，浏览器不能
   const post=(path,data,override)=>fetch(root+path,{method:'POST',headers:{...headers,...override},body:JSON.stringify(data)})
   assert.equal(server.address().address,'127.0.0.1')
   assert.equal((await fetch(root)).status,403)
-  for(const asset of ['/','/design','/style.css','/design-ui.mjs','/design.css','/design-schema.mjs'])
+  for(const asset of ['/','/design','/style.css','/design-ui.mjs','/design-visual.mjs','/design.css','/design-schema.mjs'])
     assert.equal((await fetch(origin+asset)).status,200)
   for(const endpoint of ['/api/intake','/api/preview','/api/design/propose','/api/design/image/..%2Ffile','/design.mjs','/api/design?file=x'])
     assert.equal((await fetch(origin+endpoint,{headers})).status,404)
   const data={workspace,revision:0,input}
   assert.equal((await post('/save',data,{Origin:'https://example.org'})).status,403)
   assert.equal((await post('/save',{...data,path:'../'})).status,400)
+  const draftReq={...data,draftId:null}
+  assert.equal((await post('/draft',draftReq,{Origin:'https://example.org'})).status,403)
+  const pending=await (await post('/draft',draftReq)).json()
+  assert.equal(pending.input,null)
+  assert.equal((await post('/draft',draftReq)).status,409)
+  assert.equal((await post('/discard',{workspace,revision:0,draftId:pending.draft.id})).status,200)
   const saved=await (await post('/save',data)).json()
   assert.equal((await post('/save',data)).status,409)
   const img=root+'/image/'+saved.input.references[0].id
@@ -254,4 +260,128 @@ test('页面标识更新仍可能是旧界面，核对业务结果与实际元�
   for(const patch of [{ok:false},{tool:'other'},{result:'选课'},{result:{success:true}}])
     assert.throws(()=>checkText(JSON.stringify({...result,...patch}),e))
   assert.equal(checkText(JSON.stringify(result),e),e.text)
+})
+
+test('草稿跨重启保留文字、未完成网址及图片，不能污染正式偏好、丢弃旧基线或越过确认',t=>{
+  const {store,save,workspace,cwd}=fixture(t)
+  save(skip)
+  const proposed=store.propose(draft(store))
+  const confirm=approve(proposed)
+  const {revision}=proposed
+  const write={workspace,revision,draftId:null,input:{...input,notes:'  未提交的调整  ',
+    references:[input.references[0],{...input.references[1],file:null,name:'',url:'https:/' }]}}
+  const result=store.submit('draft',write)
+  assert.equal(result.revision,revision)
+  assert.deepEqual(result.input,proposed.input)
+  const resumed=designStore(cwd)
+  assert.equal(resumed.view().draft.values.notes,write.input.notes)
+  assert.equal(resumed.view().draft.references[1].url,'https:/')
+  assert.equal(resumed.handoff().hasDraft,true)
+  assert.ok(!('draft' in resumed.handoff()))
+  assert.deepEqual(resumed.image(result.draft.references[0].id).bytes,pixel)
+  assert.throws(()=>resumed.submit('confirm',confirm),/草稿/)
+  assert.throws(()=>resumed.submit('draft',write),/草稿/)
+  assert.throws(()=>save(skip,revision),/草稿/)
+  const id=result.draft.references[0].id
+  const next={workspace,revision,draftId:result.draft.id,input:{...input,references:[{...input.references[0],file:null,id}]}}
+  const stored=resumed.submit('draft',next)
+  assert.equal(stored.draft.references[0].id,id)
+  assert.throws(()=>resumed.submit('discard',{workspace,revision,draftId:result.draft.id}))
+  const saved=resumed.submit('save',{...next,draftId:stored.draft.id})
+  assert.equal(saved.draft,undefined)
+  assert.equal(saved.proposal,null)
+  assert.equal(saved.input.references[0].id,id)
+  assert.deepEqual(resumed.image(id).bytes,pixel)
+})
+test('首次编辑也可恢复，放弃草稿只清理临时图片',t=>{
+  const {store,cwd,workspace}=fixture(t)
+  const a=store.submit('draft',{workspace,revision:0,draftId:null,input})
+  const b=designStore(cwd)
+  assert.equal(b.view().input,null)
+  const file=b.image(a.draft.references[0].id).file
+  b.submit('discard',{workspace,revision:0,draftId:a.draft.id})
+  assert.equal(fs.existsSync(file),false)
+  assert.ok(!b.view().draft)
+  assert.equal(b.submit('save',{workspace,revision:0,input:skip}).revision,1)
+})
+test('项目类型、功能、角色、支付变更使提案过期，预算变化不影响审批',t=>{
+  for(const change of [{project_kind:'预约服务'},{features:'新增预约'},{roles:'店主'},{payment:'在线全额付款'},{budget_min:'500'}]){
+    const {store,save,cwd}=fixture(t)
+    save(skip)
+    const p=draft(store)
+    const proposed=store.propose(p)
+    const intake=projectStore(cwd)
+    const {revision,values}=intake.view()
+    intake.save({confirm:true,revision,values:{...values,...change}})
+    const stale=!change.budget_min
+    assert.equal(store.view().stale,stale)
+    if(stale){
+      assert.throws(()=>store.submit('confirm',approve(proposed)),/过期/)
+      assert.throws(()=>store.propose({...p,revision:proposed.revision}),/需求/)
+      assert.equal(store.view().baseline,null)
+      const renewed=store.propose(draft(store))
+      const base=store.submit('confirm',approve(renewed)).baseline
+      assert.equal(base.requirements,store.view().requirements)
+      intake.save({confirm:true,revision:intake.view().revision,values})
+      assert.equal(store.view().baselineStale,true)
+      assert.equal(store.baseline(),null)
+      assert.equal(store.handoff().historicalBaseline.id,base.id)
+      assert.ok(fs.existsSync(base.file))
+    }else assert.ok(store.submit('confirm',approve(proposed)).baseline)
+  }
+})
+test('禁止项和提案逐一对照，冲突不能确认，不把无照片和禁止项本身误判为使用照片',t=>{
+  const {store,save}=fixture(t)
+  save({...skip,skip:false,avoid:'不使用照片、渐变'})
+  const p=draft(store)
+  p.directions[0].spec.layout='上方甲色特写与小店名'
+  p.directions[1].spec.style='无照片的黑白日程表'
+  p.directions[1].spec.avoid='避免照片和渐变'
+  const v=store.propose(p)
+  assert.match(v.checks[0][0],/特写/)
+  assert.deepEqual(v.checks[1],[])
+  assert.throws(()=>store.submit('confirm',approve(v)),/冲突/)
+  assert.equal(store.submit('confirm',{...approve(v),choice:1}).baseline.name,'方向 1')
+})
+test('方案可以附当前工程截图，过期或伪造图片不能用来确认',async t=>{
+  const {cwd,save}=fixture(t)
+  save()
+  const page=addApp(cwd), studio=designStore(cwd)
+  const service=review(cwd,{capability:()=>({available:true}),capture:async()=>({bytes:pixel,
+    width:1,height:1,title:'测试',time:new Date().toISOString(),pageId:1})})
+  const shot=await service.submit('capture',{revision:0,project:service.view().project,page,confirmed:true})
+  const p=draft(studio)
+  p.directions[0].captureId='../test.png'
+  assert.throws(()=>studio.propose(p))
+  p.directions[0].captureId=shot.id
+  const v=studio.propose(p)
+  assert.deepEqual(studio.preview(shot.id),pixel)
+  assert.equal(v.proposal.directions[0].preview.sha256,shot.sha256)
+  fs.appendFileSync(path.join(cwd,page+'.wxml'),'changed')
+  assert.match(studio.view().checks[0][0],/源码/)
+  assert.throws(()=>studio.submit('confirm',approve(v)),/过期/)
+})
+test('未绑定需求的早期候选方案保留供查阅，不能确认；旧的明确确认记录保持可读',async t=>{
+  const {store,save,index,cwd}=fixture(t)
+  save(skip)
+  const v=store.propose(draft(store))
+  const data=JSON.parse(fs.readFileSync(index))
+  delete data.proposal.requirements
+  delete data.proposal.workspace
+  fs.writeFileSync(index,JSON.stringify(data))
+  const other=designStore(cwd)
+  assert.equal(other.view().stale,true)
+  assert.equal(other.view().proposal.id,v.proposal.id)
+  assert.throws(()=>other.submit('confirm',approve(v)),/过期/)
+  const fresh=other.propose(draft(other))
+  const b=other.submit('confirm',approve(fresh)).baseline
+  const {createHash}=await import('node:crypto')
+  const record=JSON.parse(fs.readFileSync(b.file))
+  delete record.requirements
+  const raw=JSON.stringify(record)
+  fs.writeFileSync(b.file,raw)
+  const legacy=JSON.parse(fs.readFileSync(index))
+  legacy.approved.sha256=createHash('sha256').update(raw).digest('hex')
+  fs.writeFileSync(index,JSON.stringify(legacy))
+  assert.equal(designStore(cwd).baseline().id,b.id)
 })

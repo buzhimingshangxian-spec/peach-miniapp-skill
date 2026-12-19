@@ -39,7 +39,7 @@ async function pictures(captures) {
   const caption=captures.length===1?['当前截图']:['修改前','修改后']
   $('pictures').replaceChildren(...captures.map((shot,i)=>{
     const figure=node('figure')
-    const label=caption[i]+' · '+version(shot)
+    const label=caption[i]+' · '+version(shot)+(shot.sceneLabel?' · '+shot.sceneLabel:'')
     const button=node('button')
     const img=node('img')
     img.alt=label+'，'+shot.title
@@ -62,7 +62,7 @@ function list(state) {
     const row=node('div')
     row.className='entry'
     const original=state.captures.find(c=>c.id===t.captureId)
-    row.append(node('small',version(original)+' · '+states[t.status]+' · '+stamp(t.createdAt)),node('p',t.comment))
+    row.append(node('small',version(original)+' · '+(original.sceneLabel||'初始状态')+' · '+states[t.status]+' · '+stamp(t.createdAt)),node('p',t.comment))
     for(const [id,title] of [[t.captureId,'原图'],[t.resultId,'复测图']]){
       if(!id) continue
       const show=node('button',title+'　')
@@ -97,9 +97,10 @@ async function render(next) {
     const captures=paired ? [next.captures.find(c=>c.id===task.captureId),latest] : [latest]
     await pictures(captures)
     $('title').textContent=latest.title || latest.page
-    $('route').textContent=latest.page+'　·　'+latest.width+' × '+latest.height+
+    $('route').textContent=latest.page+'　·　'+(latest.sceneLabel||'初始状态')+
+      (latest.verifiedScene?'　·　已核对「'+latest.verifiedScene.text+'」和「'+latest.verifiedScene.button+'」':'')+'　·　'+latest.width+' × '+latest.height+
       (latest.design?'　·　基线 v'+latest.design.version:'')+
-      (latest.verifiedText?'　·　已核对文案「'+latest.verifiedText.text+'」':'')
+      (latest.verifiedText && latest.verifiedText.text!==latest.verifiedScene?.button?'　·　已核对文案「'+latest.verifiedText.text+'」':'')
   }
   if(data && data.captures.at(-1)?.id!==latest?.id && $('comment').value){
     message('notice','截图已经更新，已保留草稿。请根据新版本核对后再提交。')
@@ -112,6 +113,7 @@ async function render(next) {
   $('target').textContent=next.root
   $('page').replaceChildren(...next.pages.map(p=>new Option(p,p)))
   if(latest && next.pages.includes(latest.page)) $('page').value=latest.page
+  chooseScene(latest?.scene)
   setup(!latest)
   $('switch').hidden=!latest || locked || review
   if(!next.support.available) message('failure',next.support.reason+' 仍可在新项目空目录中启动原有的四步初始化。')
@@ -178,9 +180,21 @@ async function act(action,body) {
 function count(){ $('length').textContent=$('comment').value.length+' / 1600' }
 function consent(){ $('capture').disabled=busy || !data?.support.available || !$('consent').checked }
 $('comment').oninput=count
-$('page').onchange=()=>{ $('consent').checked=false; consent() }
+function chooseScene(preferred){
+  const options=data.scenes[$('page').value]
+  $('scene').replaceChildren(...options.map(s=>new Option(s.label,s.id)))
+  if(options.some(s=>s.id===preferred)) $('scene').value=preferred
+  $('scene').onchange()
+}
+$('page').onchange=()=>chooseScene()
+$('scene').onchange=()=>{
+  $('sceneHelp').textContent=$('scene').value==='full'?'编译后将自动点击示例日期 14 日，核对满约提示并截图。':
+    $('scene').value==='normal'?'核对示例首日的可约时段和按钮文案。':'当前页面仅支持初始状态。'
+  $('consent').checked=false
+  consent()
+}
 $('consent').onchange=consent
-$('capture').onclick=()=>act('capture',{page:$('page').value,project:data.project,confirmed:$('consent').checked})
+$('capture').onclick=()=>act('capture',{page:$('page').value,scene:$('scene').value,project:data.project,confirmed:$('consent').checked})
 $('switch').onclick=()=>{if(!busy) setup($('setup').hidden)}
 $('commentForm').onsubmit=e=>{
   e.preventDefault()
