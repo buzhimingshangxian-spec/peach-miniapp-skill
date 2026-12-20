@@ -29,6 +29,19 @@ function buttons(source) {
   return [...source.matchAll(/<button\b[^>]*?\sid=["']([\w-]+)["'][^>]*>([\s\S]*?)<\/button>/g)]
 }
 
+// Also recognize a short, unquoted label in an explicit text-change clause.
+// Derive it from the original feedback, including for tasks claimed before upgrade.
+function requestedLabel(comment) {
+  return comment.match(/(?:为|成|至)\s*[「『“"‘']([^」』”"’']+)[」』”"’']/)?.[1] ??
+    comment.match(/(?:文案|文字|文本|字样|标签)\s*(?:改成|改为|换成|替换为|修改为|调整为)\s*([\p{L}\p{N}·_-]{1,32})\s*(?=[，。；,;.!！]|$)/u)?.[1]
+}
+
+export function verifyLabel(task,value) {
+  if(task.scope?.kind!=='button-text') return
+  const requested=task.scope.requested ?? requestedLabel(task.comment)
+  ensure(!requested || value===requested,'实际按钮文字与反馈指定的内容不符。')
+}
+
 export function plan(target,shot,task,files,selector,paths) {
   ensure(target.pages().includes(shot.page))
   const file=path.relative(target.root,path.join(target.app,shot.page+'.wxml'))
@@ -53,7 +66,7 @@ export function plan(target,shot,task,files,selector,paths) {
     ensure(previous && !/[<>{}]/.test(previous) && match[2].split(previous).length===2,
       '无法唯一定位目标文案，请先明确页面状态和范围。')
     const start=match.index+match[0].indexOf('>')+1+match[2].indexOf(previous)
-    const requested=task.comment.match(/(?:为|成|至)\s*[「『“"‘']([^」』”"’']+)[」』”"’']/)?.[1]
+    const requested=requestedLabel(task.comment)
     Object.assign(scope,{kind:'button-text',selector,previous,start,requested})
   } else ensure(!localText,'请先用 --target 指明需要改字的按钮 ID。')
   return {scope,original}
@@ -79,7 +92,7 @@ export function inspectChange(target,state,task,source,changed,design,expected,r
   const after=snapshot(target,scope,source.files)
   report.lines=difference(before,after)
   report.manual='请人工核对版式、交互、其他状态及未覆盖的视觉规范。'
-  const {start,previous,selector,requested}=scope
+  const {start,previous,selector}=scope
   report.rule=design?.spec.primary
   const approved=report.rule?.match(/标题[^#\n]{0,30}(#[a-f\d]{6})\b/i)?.[1]
   if(approved){
@@ -101,7 +114,7 @@ export function inspectChange(target,state,task,source,changed,design,expected,r
   const value=after.slice(start,after.length-suffix.length)
   ensure(after.startsWith(prefix) && after.endsWith(suffix) && value!==previous &&
     value.trim()===value && !/[<>{}'"\\&]/.test(value),'超出按钮文字范围或目标未改变，请逐行核对差异。')
-  ensure(!requested || value===requested,'实际按钮文字与反馈指定的内容不符。')
+  verifyLabel(task,value)
   const actual=expectedText(selector,value)
   ensure(!expected || (expected.selector===selector && expected.text===value),'复测目标与领取范围或源码文案不符。')
   report.target=actual

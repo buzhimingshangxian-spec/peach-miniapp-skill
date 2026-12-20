@@ -1,5 +1,5 @@
 import { scenes,regions } from './preview-scenes.mjs'
-import { plan, permission, inspectChange } from './scope.mjs'
+import { plan, permission, inspectChange, verifyLabel } from './scope.mjs'
 import { mismatch } from './version.mjs'
 import { designStore } from './design.mjs'
 import { randomUUID } from 'node:crypto'
@@ -211,6 +211,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
         task.changed.every(p=>allowed.includes(p)), '请核对上次复测的范围。')
       store.image(previous.id)
       checkVersion(task.result)
+      verifyLabel(task,expected.text)
       const report=task.result.report
       ensure(!report.target || (report.target.selector===expected.selector && report.target.text===expected.text),
         '不可变更上次复测的目标文案。')
@@ -281,6 +282,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
       ensure(t.status === 'awaiting_human_review' && t.resultId === shot.id,'当前版本尚不可验收。')
       original(state,t)
       checkVersion(t.result)
+      verifyLabel(t,shot.verifiedText?.text)
       ensure(t.result.source===shot.source && t.result.captureId===shot.id && t.result.sha256===shot.sha256,
         '复测结果与截图不一致。')
       return store.write(state.revision, data => {

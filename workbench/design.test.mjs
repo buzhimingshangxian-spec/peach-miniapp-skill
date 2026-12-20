@@ -474,6 +474,23 @@ test('暂停时检查需求、状态、代码及重复恢复，禁用普通领�
   assert.match(service.view().tasks[0].recovery,/撤回/)
 })
 
+test('无引号的明确按钮文案不可由错误的源码或 Agent 预期反向指定',async t=>{
+  const {service,shot,file,edit}=await appointment(t)
+  const task=await service.submit('feedback',{captureId:shot.id,revision:service.view().revision,
+    comment:'把底部预约按钮文案改成确认预约，其他样式保持不变。'})
+  service.claim(task.id,'#cta')
+  edit('<button id="cta">取消预约</button>')
+  await assert.rejects(service.retest(task.id,[file]),/指定/)
+  await assert.rejects(service.retest(task.id,[file],{selector:'#cta',text:'取消预约'}),/指定/)
+  assert.equal(service.view().tasks[0].status,'blocked')
+  assert.equal(service.view().captures.length,1)
+  edit('<button id="cta">确认预约</button>')
+  const after=await service.retest(task.id,[file])
+  assert.equal(after.verifiedText.text,'确认预约')
+  await service.submit('accept',{revision:service.view().revision,taskId:task.id,captureId:after.id})
+  assert.equal(service.view().tasks[0].status,'accepted')
+})
+
 test('同一 WXML 改字夹带颜色、改错文案均暂停，修正后结果绑定版本，过期不可确认',async t=>{
   const {d,service,feedback,edit,change,file,shot}=await appointment(t)
   const task=await feedback()
