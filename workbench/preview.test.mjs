@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { checkOpen, checkResult, dimensions } from '../peach-miniapp-delivery/workbench/simulator.mjs'
@@ -273,4 +274,52 @@ test('只有明确声明的已有文件允许进入人工复核，权限丢失�
   const {status,result}=service.view().tasks[0]
   assert.equal(status,'awaiting_human_review')
   assert.match(result.report.manual,/人工/)
+})
+
+test('仅更新项目笔记的已确认核心需求即隔离旧图、草稿和反馈，续作进度不影响版本',async t=>{
+  for(const indexed of [true,false]){
+    const {service,cwd,request}=fixture(t)
+    const dir=path.join(cwd,'.peach-miniapp')
+    fs.mkdirSync(dir)
+    if(indexed) fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({
+      schema_version:1,project_name:'工作室',project_kind:'预约服务',confirmed_baselines:{}}))
+    const notes=path.join(dir,'project.md')
+    const update=(feature,progress)=>fs.writeFileSync(notes,
+      '## 需求与规则\n### 已确认功能\nF1 已确认 '+feature+'\n\n## 续作\n'+progress+'\n')
+    update('美甲到店','第一步')
+    const shot=await request()
+    update('美甲到店','第二步')
+    assert.equal(service.view().requirements,shot.requirements)
+    const draft=await service.submit('draft',{revision:1,captureId:shot.id,comment:'改标题',draftId:null})
+    const task=await service.submit('feedback',{revision:1,captureId:shot.id,comment:'改标题',draftId:draft.id})
+    update('绘画课程','第二步')
+    assert.match(service.view().captures[0].stale,/需求/)
+    assert.throws(()=>service.claim(task.id),/需求/)
+    assert.deepEqual(service.image(shot.id),pixel)
+  }
+})
+
+test('暂停原因可追溯，权限变化时恢复提示与实际操作一致，撤回后结束暂停',async t=>{
+  const {cwd,service,source,submit}=fixture(t)
+  const task=await submit()
+  service.claim(task.id)
+  const reason='等待核对标题规范'
+  const cli=fileURLToPath(new URL('./server.mjs',import.meta.url))
+  execFileSync(process.execPath,[cli,'--preview','--suspend',task.id,'--reason',reason],{cwd})
+  const latest=()=>service.view().tasks.at(-1)
+  assert.equal(latest().reason,reason)
+  if(process.platform!=='win32'){
+    fs.chmodSync(source,0o400)
+    try {
+      assert.equal(latest().canResume,false)
+      assert.match(latest().recovery,/权限/)
+      assert.throws(()=>service.resume(task.id),/权限/)
+    } finally {fs.chmodSync(source,0o600)}
+  }
+  assert.equal(latest().canResume,true)
+  await service.submit('withdraw',{taskId:task.id,revision:4})
+  assert.equal(latest().status,'withdrawn')
+  assert.equal(latest().canResume,false)
+  assert.equal(latest().recovery,'')
+  assert.throws(()=>service.resume(task.id))
 })

@@ -545,3 +545,42 @@ test('跨业务版本只提供可参考的风格，旧偏好和草稿均不作�
   assert.equal(updated.input.skip,true)
   assert.ok(store.propose(draft(store)).proposal)
 })
+
+test('仅变更外部需求基线版本，旧提案、旧截图与未提交的意见均不得复用',async t=>{
+  const {d,service,cwd,shot}=await appointment(t)
+  const p=draft(d)
+  p.directions[0].captureId=shot.id
+  const prior=d.propose(p)
+  await service.submit('draft',{revision:1,captureId:shot.id,draftId:null,comment:'原项目意见'})
+  const file=path.join(cwd,'.peach-miniapp','state.json')
+  const state=JSON.parse(fs.readFileSync(file))
+  state.confirmed_baselines.requirements='画室课程 v2'
+  fs.writeFileSync(file,JSON.stringify(state))
+  assert.ok(d.view().stale)
+  assert.equal(service.view().draft,null)
+  assert.throws(()=>d.submit('confirm',approve(prior)),/过期/)
+  const next=draft(d)
+  next.directions[0].captureId=shot.id
+  assert.throws(()=>d.propose(next),/过期/)
+})
+
+test('只改按键文字也须保护标题，多类名与背景色不干扰标题色检查',async t=>{
+  const {d,service,edit,capture,file}=await appointment(t)
+  const p=draft(d)
+  p.directions[0].spec.primary='标题须为深可可 #392C29'
+  d.submit('confirm',approve(d.propose(p)))
+  const markup=(color,text)=>'<view class="row page-title" style="background-color:#FFFFFF;color:'+color+'">标题</view><button id="cta">'+text+'</button>'
+  edit(markup('#392C29','旧字'))
+  const shot=await capture()
+  const task=await service.submit('feedback',{revision:2,captureId:shot.id,comment:'只修改按键文字为「新字」，标题颜色不要动'})
+  service.claim(task.id)
+  edit(markup('#0057B8','新字'))
+  await assert.rejects(service.retest(task.id,[file],expectedText('#cta','新字')),/标题颜色.*0057B8.*392C29/)
+  assert.equal(service.view().tasks[0].status,'blocked')
+  assert.equal(service.view().captures.length,2)
+  edit(markup('#392C29','新字')+'<!-- 额外改动 -->')
+  await assert.rejects(service.retest(task.id,[file]),/范围/)
+  edit(markup('#392C29','新字'))
+  await service.retest(task.id,[file])
+  assert.equal(service.view().tasks[0].status,'awaiting_human_review')
+})

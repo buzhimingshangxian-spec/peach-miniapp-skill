@@ -4,6 +4,7 @@ const key = location.hash.slice(1)
 const states = {pending:'等待领取',in_progress:'助手已领取',blocked:'复测受阻',
   awaiting_human_review:'等待你确认',accepted:'已确认',changes_requested:'已追加意见',withdrawn:'已撤回'}
 const stamp = iso => new Date(iso).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+const paused = task => task?.status==='blocked' && task.blockKind==='paused'
 const version = shot => '第 ' + shot.number + ' 版'
 const node = (tag,text) => {
   const el = document.createElement(tag)
@@ -92,13 +93,13 @@ function list(state) {
     const row=node('div')
     row.className='entry'
     const original=state.captures.find(c=>c.id===t.captureId)
-    row.append(node('small',version(original)+' · '+(original.sceneLabel||'初始状态')+' · '+(t.blockKind==='paused'?'已暂停':states[t.status])+' · '+stamp(t.createdAt)),node('p',t.comment))
+    row.append(node('small',version(original)+' · '+(original.sceneLabel||'初始状态')+' · '+(paused(t)?'已暂停':states[t.status])+' · '+stamp(t.createdAt)),node('p',t.comment))
     for(const [id,title] of [[t.captureId,'原图'],[t.resultId,'复测图']]){
       if(!id) continue
       row.append(historyButton(state.captures.find(c=>c.id===id),title))
     }
     if(t.stale) row.append(node('p','旧任务 · '+t.stale))
-    if(t.reason) row.append(node('p',t.reason))
+    if(t.reason && t.status==='blocked') row.append(node('p',t.reason))
     if(t.scope) row.append(node('small','范围 · '+(t.scope.files||[t.scope.file]).join('、')+' '+(t.scope.selector||'人工核对')))
     if(t.result?.report){
       const report=t.result.report
@@ -166,7 +167,7 @@ async function render(next) {
   if(!next.support.available) message('failure',next.support.reason+' 仍可在新项目空目录中启动原有的四步初始化。')
   if(!latest) return
   const same=task && (task.captureId===latest.id || task.resultId===latest.id)
-  $('badge').textContent=task?.stale && (locked || review)?'旧任务':task?.blockKind==='paused'?'已暂停':
+  $('badge').textContent=task?.stale && (locked || review)?'旧任务':paused(task)?'已暂停':
     latest.stale && !locked?'旧版本':same?states[status]:'可反馈'
   $('badge').classList.toggle('wait',locked || review)
   const help={
@@ -188,7 +189,7 @@ async function render(next) {
   $('submit').textContent=review?'继续提出修改意见':'提交修改意见'
   $('submit').classList.toggle('again',review)
   $('withdraw').hidden=!['pending','blocked','awaiting_human_review'].includes(status) && !(status==='in_progress' && task.stale)
-  $('handoff').hidden=!locked || !!task.stale || (task.blockKind==='paused' && !task.canResume)
+  $('handoff').hidden=!locked || !!task.stale || (paused(task) && !task.canResume)
   if(locked){
     const action=task.canResume?'请先核对原任务授权、版本和写权限，再执行 --preview --resume ':
       status==='pending'?'请核对授权并领取反馈任务 ':status==='blocked'?'请核对差异并仅重试复测，任务 ':'请检查并继续已领取的任务 '
@@ -204,6 +205,7 @@ async function refresh(force=false) {
   try {
     const result=await api()
     if(!busy && !drafts.pending() && (force || unverified || data?.requirements!==result.requirements ||
+      data?.tasks.at(-1)?.recovery!==result.tasks.at(-1)?.recovery ||
       data?.captures.at(-1)?.stale!==result.captures.at(-1)?.stale || data?.revision!==result.revision || data?.design?.sha256!==result.design?.sha256 || data?.support.available!==result.support.available)) {
       message('failure')
       await render(result)

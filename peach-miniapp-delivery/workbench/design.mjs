@@ -1,4 +1,4 @@
-import { requirements as fingerprint, mismatch } from './version.mjs'
+import { requirements as fingerprint, withProjectNotes, mismatch } from './version.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -139,11 +139,12 @@ export function designStore(cwd) {
   function requirements(){
     check()
     if(exists(path.dirname(intake))) dirId(path.dirname(intake))
-    if(!exists(intake)) return digest(JSON.stringify([workspace,target?.key,'no-intake']))
-    const state=JSON.parse(readFile(intake,65536))
-    const form=state.intake
-    ensure(!form || form.workspace===workspace,'项目档案与工作区不一致。')
-    return fingerprint(workspace,state)
+    const state=exists(intake)?JSON.parse(readFile(intake,65536)):null
+    ensure(!state?.intake || state.intake.workspace===workspace,'项目档案与工作区不一致。')
+    const base=state?fingerprint(workspace,state):digest(JSON.stringify([workspace,target?.key,'no-intake']))
+    const notes=path.join(path.dirname(intake),'project.md')
+    const text=exists(notes)?readFile(notes).toString('utf8'):''
+    return withProjectNotes(base,text,state?.confirmed_baselines?.requirements)
   }
   function context(data=state(),version=requirements(),b=baseline(data)){
     const approved=b?.requirements===version ? b : null

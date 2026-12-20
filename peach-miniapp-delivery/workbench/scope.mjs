@@ -34,8 +34,8 @@ export function plan(target,shot,task,files,selector,paths) {
   const file=path.relative(target.root,path.join(target.app,shot.page+'.wxml'))
   const original=snapshot(target,{file},files)
   const all=buttons(original)
-  const buttonRequest=/按钮|主操作|CTA/i.test(task.comment)
-  const localText=buttonRequest && /文案|文字|改字|改成|改为|字样|换成|文本/.test(task.comment)
+  const buttonRequest=/按钮|按键|按鈕|按鍵|主操作|CTA|button/i.test(task.comment)
+  const localText=buttonRequest && /文案|文字|改字|改成|改为|字样|换成|文本|措辞|用词|标签/.test(task.comment)
   if(!selector && buttonRequest && (localText || !/样式|颜色|圆角|背景|字号/.test(task.comment)))
     selector=shot.verifiedScene?'#confirm':all.length===1?'#'+all[0][1]:undefined
   const scope={file,page:shot.page,scene:shot.scene,kind:'manual',request:task.comment}
@@ -81,11 +81,18 @@ export function inspectChange(target,state,task,source,changed,design,expected,r
   report.manual='请人工核对版式、交互、其他状态及未覆盖的视觉规范。'
   const {start,previous,selector,requested}=scope
   report.rule=design?.spec.primary
-  const title=after.match(/<[^>]*class=["']title["'][^>]*>/)?.[0]
-  const color=title?.match(/\bcolor\s*:\s*(#[a-f\d]{6})/i)?.[1]
-  const approved=report.rule?.match(/标题[^#\n]{0,30}(#[a-f\d]{6})/i)?.[1]
-  if(color && approved && color.toLowerCase()!==approved.toLowerCase())
-    throw new Error('标题颜色 '+color+' 与基线 '+approved+' 冲突。')
+  const approved=report.rule?.match(/标题[^#\n]{0,30}(#[a-f\d]{6})\b/i)?.[1]
+  if(approved){
+    // Only literal inline title colors. Do not confuse background-color with color.
+    for(const [tag] of after.matchAll(/<[\w-]+\s[^<>]*>/g)){
+      const names=tag.match(/\sclass\s*=\s*(["'])(.*?)\1/)?.[2].split(/\s+/)
+      if(!names?.some(name=>name==='title'||name==='page-title')) continue
+      const style=tag.match(/\sstyle\s*=\s*(["'])(.*?)\1/)?.[2]
+      const color=style?.match(/(?:^|;)\s*color\s*:\s*(#[a-f\d]{6})\b/i)?.[1]
+      if(color && color.toLowerCase()!==approved.toLowerCase())
+        throw new Error('标题颜色 '+color+' 与基线 '+approved+' 冲突。')
+    }
+  }
   if(scope.kind==='manual') {
     report.manual='未能自动定位目标。请逐项人工核对页面差异、实际效果和设计规范。'
     return expected

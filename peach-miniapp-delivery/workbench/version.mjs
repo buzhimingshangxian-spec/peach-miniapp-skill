@@ -10,6 +10,21 @@ export function requirements(workspace,state) {
   return digest(JSON.stringify(tuple))
 }
 
+// Existing projects can keep their brief in the private notes template or
+// reference a versioned PRD. Never follow links or hash unrelated progress logs.
+export function withProjectNotes(base,notes,revision) {
+  const sections=[]
+  let active=false
+  for(const line of notes.replace(/^\uFEFF/,'').split(/\r?\n/)){
+    if(/^ {0,3}#{1,2}(?:\s|$)/.test(line)){
+      active=/^ {0,3}##\s+需求与规则\s*#*\s*$/.test(line)
+      if(active) sections.push([])
+    } else if(active) sections.at(-1).push(line.trimEnd())
+  }
+  if(!sections.length && revision==null) return base
+  return digest(JSON.stringify([base,sections.map(lines=>lines.join('\n').trim()),revision??null]))
+}
+
 export function mismatch(record,live) {
   if(!record?.workspace || !record.requirements || !record.project || !Object.hasOwn(record,'design'))
     return '缺少工程或需求版本，仅供历史查看。'

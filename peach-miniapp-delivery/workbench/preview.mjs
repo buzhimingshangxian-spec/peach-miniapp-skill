@@ -42,14 +42,20 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
     const tasks=state.tasks.map(t=>{
       const origin=captures.find(c=>c.id===t.captureId)
       const stale=mismatch(t,version) || mismatch(origin,version)
-      let recovery=''
+      let recovery='',canResume=false
       if(t.status==='blocked'){
-        recovery=stale ? '版本已失效，请撤回旧反馈并重新取图。' :
-          t.blockKind==='paused' ? (origin.stale?'源码已变化，请先人工核对差异，恢复原状或撤回后重新取图。':
-          '核对原任务授权、工程、需求、基线、原图、源码和写权限后，由助手显式恢复。') :
-          '请对照差异修正问题，再复测原任务。请勿重复执行修改。'
+        if(stale) recovery='版本已失效，请撤回旧反馈并重新取图。'
+        else if(t.blockKind!=='paused') recovery='请对照差异修正问题，再复测原任务。请勿重复执行修改。'
+        else if(origin.stale) recovery='源码已变化，请先人工核对差异，恢复原状或撤回后重新取图。'
+        else {
+          try {
+            validateScope(state,t,origin)
+            canResume=true
+            recovery='核对原任务授权、工程、需求、基线、原图、源码和写权限后，由助手显式恢复。'
+          } catch(e){ recovery=e.message+'恢复条件满足后再试。' }
+        }
       }
-      return {...t,stale,recovery,canResume:t.status==='blocked' && t.blockKind==='paused' && !stale && !origin.stale}
+      return {...t,stale,recovery,canResume}
     })
     const shot=last(captures), draft=state.drafts?.[shot?.id]
     return { ...version, name:target.name, root:target.root, pages, scenes:options,
@@ -95,6 +101,12 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
       return {root:target.root,record:store.index,task,shot,design:studio.baseline()}
     })
   }
+  function validateScope(state,task,shot) {
+    ensure(state.baseline && digest(JSON.stringify(state.baseline))===shot.source && task.scope &&
+      typeof state.original==='string' && digest(state.original)===state.baseline[task.scope.file],
+      '任务缺少有效的领取范围。')
+    permission(target,task.scope)
+  }
   function checkClaim(id,resuming=false) {
     const state=store.state(),task=active(state,id)
     if(resuming) ensure(task.status==='blocked' && task.blockKind==='paused','仅能恢复主动暂停且尚未恢复的任务。')
@@ -102,26 +114,31 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
     const shot=original(state,task)
     selected(state,task)
     unchanged(shot)
-    ensure(state.baseline && digest(JSON.stringify(state.baseline))===shot.source && task.scope &&
-      digest(state.original)===state.baseline[task.scope.file],'任务缺少有效的领取范围。')
-    permission(target,task.scope)
+    validateScope(state,task,shot)
     const result={root:target.root,task,source:shot.source,design:studio.baseline()}
     if(!resuming) return result
     return store.write(state.revision,data=>{
       unchanged(shot)
       const next=active(data,id)
+      validateScope(data,next,shot)
       Object.assign(next,{status:'in_progress',reason:null,blockKind:null,resumedAt:time()})
       return {...result,task:next}
     })
   }
   const resume=id=>checkClaim(id,true)
-  function suspend(id) {
+  function suspend(id,reason='助手已暂停处理，请核对改动范围后再继续。') {
+    ensure(typeof reason==='string' && reason.trim() && reason.length<=300 && !/[\x00-\x1f\x7f]/.test(reason),
+      '请提供 1 至 300 字的单行暂停原因。')
     const state=store.state(),task=active(state,id)
     ensure(task.status==='in_progress','当前任务未在处理中。')
     original(state,task)
-    return store.write(state.revision,data=>Object.assign(active(data,id),{
-      status:'blocked',blockKind:'paused',reason:'助手已暂停处理，请核对改动范围后再继续。',failedAt:time()
-    }))
+    return store.write(state.revision,data=>{
+      const next=active(data,id)
+      const pause={reason:reason.trim(),pausedAt:time()}
+      next.pauses??=[]
+      next.pauses.push(pause)
+      return Object.assign(next,{status:'blocked',blockKind:'paused',...pause})
+    })
   }
   async function collect(page, revision, source, taskId = null, changed = [], expected, sceneId, report) {
     ensure(target.pages().includes(page),'只能选择本项目已注册的页面。')
@@ -250,7 +267,7 @@ export function review(cwd, adapter = {capture:captureSimulator,capability}) {
       return store.write(state.revision, data => {
         delete data.baseline
         delete data.original
-        return Object.assign(current(data),{status:'withdrawn',withdrawnAt:time()})
+        return Object.assign(current(data),{status:'withdrawn',blockKind:null,reason:null,withdrawnAt:time()})
       })
     }
     const editing=action==='feedback' || action==='draft'
@@ -318,6 +335,8 @@ export async function agentAction(cwd, args) {
   if (args.length === 2 && args[0] === '--resume') return service.resume(args[1])
   if (args.length === 2 && args[0] === '--check') return service.checkClaim(args[1])
   if (args.length === 2 && args[0] === '--suspend') return service.suspend(args[1])
+  if (args.length === 4 && args[0] === '--suspend' && args[2] === '--reason')
+    return service.suspend(args[1],args[3])
   if (args.length >= 7 && args[0] === '--retest' && args[2] === '--expect-text' && args[5] === '--changed') {
     return service.retest(args[1],args.slice(6),expectedText(args[3],args[4]))
   }
