@@ -1,6 +1,12 @@
 # Changelog · 版本记录
 
-## 0.1.0-alpha.3 · 候选版 / Unreleased
+## [v0.1.0-alpha.3](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/releases/tag/v0.1.0-alpha.3) · 公开 Alpha 测试版 / Pre-release
+
+- 设计确认前可比较方案示意，显式禁止的元素出现冲突时会提示。设计规范、截图、反馈和复测结果绑定工程及需求版本。旧记录可查，失效后不能沿用原任务验收。
+- 补齐初始化、设计偏好和反馈草稿的恢复。展示暂停原因、恢复条件和失败差异。恢复前复核版本、任务范围和写权限。
+- 保护局部改动范围，修复明确指定但未加引号的短按钮文案可能被错误替换的问题。补充手工记录的 Git 隐私检查。
+- 本机在 Mac、Codex 与微信开发者工具上验证，其他平台、真机、真实支付及商业上线仍待验证。详见[已知限制](README.md#验证范围与已知限制)。
+- Added visual proposal review, project and requirements isolation, draft recovery and guarded task resumption. Fixed validation for explicit unquoted button labels. Complex visuals still need human review.
 
 - [#4](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/4) 新增可跳过的设计参考、逐图偏好、宿主分析与版本化基线。预览关联已确认规范，文字复测可核验实际元素。Added optional design references, host proposals, approved design versions and simulator text checks.
 - [#3](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/issues/3) 新增独立的本地「预览与反馈」模式。支持微信模拟器原图、私有任务、宿主显式领取、复测对比和人工确认。Added a separate simulator review mode with explicit task claiming and before/after captures.

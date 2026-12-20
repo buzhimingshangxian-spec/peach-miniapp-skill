@@ -2,9 +2,24 @@
 
 [中文说明](../README.md) · [English overview](../README.en.md) · [项目级安装参考 / Codex skills](https://learn.chatgpt.com/docs/build-skills)
 
+## 下载与校验 · Download and verify
+
+从 [v0.1.0-alpha.3](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/releases/tag/v0.1.0-alpha.3) 下载下列两个附件，放到同一个新目录。校验文件对应这个 ZIP。GitHub 另行生成的 Source code 压缩包有不同的摘要。
+
+- [peach-miniapp-skill-v0.1.0-alpha.3.zip](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/releases/download/v0.1.0-alpha.3/peach-miniapp-skill-v0.1.0-alpha.3.zip)
+- [peach-miniapp-skill-v0.1.0-alpha.3.zip.sha256](https://github.com/buzhimingshangxian-spec/peach-miniapp-skill/releases/download/v0.1.0-alpha.3/peach-miniapp-skill-v0.1.0-alpha.3.zip.sha256)
+
+在下载目录执行以下命令。确认输出的文件名与上面一致且结果为 `OK`，再解压。校验失败时停止安装。
+
+Download both assets to the same directory. On macOS, run the following command there and check for `OK` before extracting the ZIP. The checksum applies only to the named release asset.
+
+```sh
+shasum -a 256 -c peach-miniapp-skill-v0.1.0-alpha.3.zip.sha256
+```
+
 ## 在 Codex 项目中安装
 
-1. 解压 `0.1.0-alpha.3` 本地候选包，找到与 README 同级的 [peach-miniapp-delivery/](../peach-miniapp-delivery/) 文件夹。
+1. 解压 `peach-miniapp-skill-v0.1.0-alpha.3.zip`，在 `peach-miniapp-skill-v0.1.0-alpha.3/` 下找到与 README 同级的 [peach-miniapp-delivery/](../peach-miniapp-delivery/) 文件夹。
 2. 在目标项目根目录创建 `.agents/skills/`。若已有同名目录，先核对本地修改并把旧版备份到技能搜索目录之外。复制完整文件夹，避免重复嵌套。
 3. 对照下面的目录结构，检查 [SKILL.md](../peach-miniapp-delivery/SKILL.md) 中的 `metadata.version` 是否为 `0.1.0-alpha.3`。从目标项目根目录打开 Codex。
 4. 用下面的只读提示核对实际加载的文件。如果技能列表没有刷新，重启 Codex 或直接指定项目级入口。手动读取成功只验证文件可用性，自动触发需要另测。
@@ -13,7 +28,7 @@
 
 ## Install in a Codex project
 
-1. Extract the `0.1.0-alpha.3` local candidate archive. Find the [peach-miniapp-delivery/](../peach-miniapp-delivery/) folder next to the README.
+1. Extract `peach-miniapp-skill-v0.1.0-alpha.3.zip`. Find the [peach-miniapp-delivery/](../peach-miniapp-delivery/) folder next to the README.
 2. Create `.agents/skills/` at the target project root. Review local changes and back up any previous copy outside discovery paths. Copy the entire folder once.
 3. Check the layout below. Confirm that `metadata.version` in [SKILL.md](../peach-miniapp-delivery/SKILL.md) is `0.1.0-alpha.3`. Open Codex at the project root.
 4. Try the read-only prompt below. If the skill list is stale, restart Codex or specify the entry point directly. Manual loading and implicit activation are separate tests.
@@ -67,14 +82,14 @@ node "$WB" --design --open
 
 1. 最多 6 份参考。每份可提供授权的静态 PNG（非隔行）或 JPEG、名称、网址和各自的借鉴与避开项。单张不超过 4 MiB、2000 万像素和单边 12000 像素，合计不超过 12 MiB。设计稿或录屏请先导出代表画面。原图会保留元数据，请先脱敏。网址只记录，不自动抓取。
 2. 选择风格和关注点，写清喜欢、不喜欢及明确禁止的元素。没有参考时可只填文字，或点「跳过参考」。回到对话请助手按[设计规则](../peach-miniapp-delivery/references/design.md)读取资料、分析和提交方案，无参考给出 2–3 个方向。宿主用 `--design --read` 读取、`--design --template` 生成结构、`--design --propose` 从标准输入收取填好的 JSON。缺少图像或网页能力时说明限制，继续文字沟通。
-3. 回到「选择方案」，核对实际读取结果、未知项和建议。选择并勾选后点击「确认并保存设计基线」。项目同级的 `.<工程名>.peach-design/` 保存图片、design.json 和各版基线。从 `--design --read` 的 `baseline.file` 查看生效文件。旧版和已移除的图片仍留本机，注意私有备份。工作台不会自动唤醒助手。
+3. 回到「选择方案」，核对实际读取结果、未知项和建议。先比较设计示意或对应的微信模拟器截图。示意图仅用于讨论视觉方向。核对需求版本和禁止项，选择并勾选后点击「确认并保存设计基线」。项目同级的 `.<工程名>.peach-design/` 保存图片、design.json 和各版基线。从 `--design --read` 的 `baseline.file` 查看生效文件。旧版和已移除的图片仍留本机，注意私有备份。工作台不会自动唤醒助手。
 4. 让助手先读基线再开发，经授权从测试工程获取真实预览。仅改按钮时要保留其他样式，核对差异与复测图。重新提交偏好会作废未确认方案。替换已确认设计需先说明影响并重新确认。原图关联的基线变化后要重新取图。
 
 Use the optional design screen after intake or from the preview workspace. Add up to six authorized references, or skip them. Ask the host to inspect the actual sources and submit proposals. Choose and explicitly confirm one to create a versioned baseline. Private images and historical versions remain in the project-specific sibling directory `.<project>.peach-design/`, outside the Mini Program package. Check `--design --read` before editing. The local web page does not fetch links or run an agent.
 
 ## 真实预览与反馈 · Simulator review
 
-从**已明确选定的本地测试工程**根目录启动，目录中需有 project.config.json 和原生小程序源码。用测试号，确认不会访问正式资源或计费。当前候选版只验证了 Mac 默认安装的微信开发者工具 2.02.2609240 和其自带的 wechatide（Codex 客户端）。需要登录和相应的本机客户端授权，未要求额外安装 npm 自动化库。无工具时仍可在空白工程使用原初始化模式。
+从**已明确选定的本地测试工程**根目录启动，目录中需有 project.config.json 和原生小程序源码。用测试号，确认不会访问正式资源或计费。本版在 Mac 上验证了默认安装的微信开发者工具 2.02.2609240 和其自带的 wechatide（Codex 客户端）。需要登录和相应的本机客户端授权，未要求额外安装 npm 自动化库。无工具时仍可在空白工程使用原初始化模式。
 
 ```sh
 node .agents/skills/peach-miniapp-delivery/workbench/server.mjs --preview --open
@@ -103,7 +118,7 @@ The domain price is missing, so both years have a `null` required total. Expect 
 
 ## 更新、隐私与其他宿主 · Updates, privacy and other hosts
 
-- 升级时替换已备份的技能目录，复查版本和本地修改。卸载仅移走技能目录。私有项目记录可能位于 `.peach-miniapp/`，请在目标项目中单独检查忽略规则。再分发时请保留 [MIT 许可与版权声明](../LICENSE)。
+- 升级时替换已备份的技能目录，复查版本和本地修改。卸载仅移走技能目录。私有项目记录可能位于 `.peach-miniapp/`，请在目标项目中单独检查忽略规则。宿主手写笔记前，核对文件未被 Git 跟踪且已忽略。预览目录的忽略规则可能只覆盖该子目录。详见[项目记忆与权限](../peach-miniapp-delivery/references/memory-and-capabilities.md)。再分发时请保留 [MIT 许可与版权声明](../LICENSE)。
 - When upgrading, replace the backed-up skill folder and check its version and local changes. To uninstall, remove only the skill folder. Review the target project's ignore rules for private `.peach-miniapp/` records. Keep the [MIT license and copyright notice](../LICENSE) when redistributing.
 - 其他 Agent 尚未实测。按宿主文档确认支持的入口，必要时手动提供主文件和相关参考资料。
 - Other agents remain untested. Consult the host's instructions or supply the entry file and relevant references manually.

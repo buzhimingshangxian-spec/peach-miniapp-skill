@@ -34,4 +34,19 @@ Review each role and action. Check the current official form yourself before sub
 
 > $peach-miniapp-delivery Our test domain is unavailable. In the sample project, check the confirmed rule for scheduling conflicts, run the local tests you can and list what is needed to resume integration testing. No production access or billable operations.
 
+## 5. 试用工作台 · Try the workbench
+
+在新建的空白测试目录安装后，按阶段发送。已有原生小程序可直接从适用阶段继续。
+
+1. **初始化**　$peach-miniapp-delivery 请打开当前空目录的本地初始化工作台。等我确认生成项目档案后，再读取资料继续规划。
+2. **设计参考**　$peach-miniapp-delivery 请分析我已保存的两张参考图。我喜欢柔和暖色和圆角卡片，不使用大面积照片。区分你看到的内容和建议，给出两个方向让我预览，等我确认后再使用基线。
+3. **预览与反馈**　$peach-miniapp-delivery 请在我选定的本地测试小程序中读取设计基线，打开真实预览。等我提交反馈后再按指示领取。不要访问真实支付或生产资源。
+4. **局部修改**　在工作台提交「把底部预约按钮文案改成确认预约，其他样式保持不变。」再回到对话发出下一条指令。
+
+> $peach-miniapp-delivery 请读取并领取刚提交的反馈。先核对项目、需求版本和已有修改，只改指定文字。复编后给我看真实对比图和代码差异，留给我确认。
+
+如果任务暂停，让助手先读原因，核对工程、权限和版本，再恢复原任务。若源码或需求已经改变，请先确认适用范围，不要直接重做。
+
+For a new project, open intake and save the record. Ask the host to inspect the saved references and propose two directions. Compare concept previews and approve a baseline. In a trusted test Mini Program, capture a simulator image and submit a small change. Ask the host to claim the feedback, check the current version and scope, modify the requested label and rebuild. Review the actual images before confirming.
+
 反馈问题时，请先删除凭据、真实客户数据和个人路径。Please remove credentials, customer data and personal paths before sharing feedback.
